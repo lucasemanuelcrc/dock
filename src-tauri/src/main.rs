@@ -278,7 +278,7 @@ fn follow_mouse(window: &WebviewWindow) -> bool {
         std::thread::sleep(Duration::from_millis(10));
         let Ok(now) = window.cursor_position() else { break };
         let (dx, dy) = (now.x - start.x, now.y - start.y);
-        if horizontal.is_none() && dx.abs().max(dy.abs()) > 6.0 {
+        if horizontal.is_none() && dx.abs().max(dy.abs()) > 3.0 {
             horizontal = Some(dx.abs() > dy.abs());
         }
         let Some(h) = horizontal else { continue };

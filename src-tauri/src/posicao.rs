@@ -37,11 +37,11 @@ pub fn lugar(a: f64, inicio: i32, area: u32, tamanho: u32) -> i32 {
     inicio + ((area as f64 - tamanho as f64).max(0.0) * a.clamp(0.0, 1.0)).round() as i32
 }
 
-/// Fração correspondente a uma coordenada, grudando no começo, meio e fim quando chega perto.
+/// Fração correspondente a uma coordenada: a ilha fica exatamente onde foi solta.
 pub fn fracao(pos: f64, inicio: i32, area: u32, tamanho: u32) -> f64 {
     let livre = (area as f64 - tamanho as f64).max(1.0);
     let px = (pos - inicio as f64).clamp(0.0, livre);
-    [0.0, 0.5, 1.0].into_iter().find(|alvo| (px - livre * alvo).abs() <= 24.0).unwrap_or(px / livre)
+    px / livre
 }
 
 #[cfg(test)]
@@ -49,12 +49,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cresce_para_dentro_e_gruda_no_alinhamento() {
+    fn cresce_para_dentro_e_fica_onde_foi_solta() {
         assert_eq!(lugar(0.5, 0, 1920, 156), 882);
         assert_eq!(lugar(1.0, 0, 1040, 400), 640);
         assert_eq!(lugar(0.0, 100, 1040, 400), 100);
-        assert_eq!(fracao(870.0, 0, 1920, 156), 0.5);
-        assert_eq!(fracao(10.0, 0, 1920, 156), 0.0);
+        for px in [1, 10, 23, 871, 881, 1763] {
+            assert_eq!(lugar(fracao(px as f64, 0, 1920, 156), 0, 1920, 156), px);
+        }
         assert_eq!(fracao(-50.0, 0, 1920, 156), 0.0);
         assert_eq!(fracao(441.0, 0, 1920, 156), 0.25);
         let mut p = Posicao::default();
