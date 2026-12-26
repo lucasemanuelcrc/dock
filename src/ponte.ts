@@ -18,7 +18,7 @@ const base = { session: 's', cwd: 'C:\\exemplos\\loja-exemplo', project: 'loja-e
 const exemplos: Record<string, Cartao[]> = {
   pergunta: [{ ...base, id: 1, kind: 'pergunta', tool: 'AskUserQuestion', input: { questions: [{ question: 'Onde guardar o carrinho?', options: [{ label: 'No navegador', description: 'Fica só neste aparelho' }, { label: 'No banco', description: 'Acompanha a conta' }] }] } }],
   permissao: [{ ...base, id: 2, kind: 'permissao', tool: 'PowerShell', input: { command: 'npm install --save-dev vitest' } }],
-  terminou: [{ ...base, id: 3, kind: 'terminou', tool: '', input: null }],
+  terminou: [{ ...base, id: 3, kind: 'terminou', tool: '', input: 'O carrinho agora guarda os itens no navegador. Falta testar no celular.' }],
 }
 // No navegador comum (sem Tauri) mostra dados de exemplo: ?ver=pergunta | permissao | terminou
 const exemplo = exemplos[new URLSearchParams(location.search).get('ver') ?? ''] ?? []
@@ -30,6 +30,18 @@ export function ouvir(aoMudar: (c: Cartao[]) => void) {
   }
   const parar = listen<Cartao[]>('cards', (e) => aoMudar(e.payload))
   parar.then(() => invoke<Cartao[]>('list')).then(aoMudar)
+  return () => void parar.then((f) => f())
+}
+
+export function aoPedirPainel(abrir: () => void) {
+  if (!isTauri()) return () => {}
+  const parar = listen('abrir', abrir)
+  return () => void parar.then((f) => f())
+}
+
+export function aoClicarFora(fechar: () => void) {
+  if (!isTauri()) return () => {}
+  const parar = listen('fora', fechar)
   return () => void parar.then((f) => f())
 }
 

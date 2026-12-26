@@ -4,13 +4,18 @@ use dock_lib::Choice;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewWindow};
 use tauri_plugin_autostart::ManagerExt;
 use tokio::sync::oneshot;
+use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION, WS_EX_TRANSPARENT};
+use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::UI::Shell::*;
 
 /// Depois disso o pedido volta para o app do Claude.
@@ -66,7 +71,10 @@ fn add(app: &AppHandle, kind: &'static str, event: &Value, project: &str, reply:
             session,
             tool: text("tool_name"),
             cwd: text("cwd"),
-            input: event["tool_input"].clone(),
+            input: match kind {
+                "terminou" => dock_lib::snippet(event["last_assistant_message"].as_str().unwrap_or_default()).into(),
+                _ => event["tool_input"].clone(),
+            },
         };
         s.list.push(Pending { card, event: event.clone(), reply });
         s.next
@@ -89,10 +97,48 @@ impl Drop for Gone {
     }
 }
 
+/// A existência deste arquivo desliga o som.
+fn mute_file() -> Option<std::path::PathBuf> {
+    Some(dock_lib::secret_path()?.with_file_name("mudo"))
+}
+
+fn play(kind: &str) {
+    if fullscreen() || mute_file().is_some_and(|f| f.exists()) {
+        return;
+    }
+    static DONE: OnceLock<Vec<u8>> = OnceLock::new();
+    static CALL: OnceLock<Vec<u8>> = OnceLock::new();
+    let wav = match kind {
+        "terminou" => DONE.get_or_init(|| dock_lib::chime(&[660.0])),
+        _ => CALL.get_or_init(|| dock_lib::chime(&[660.0, 880.0])),
+    };
+    // O buffer é estático, então continua válido enquanto toca.
+    unsafe { PlaySoundW(wav.as_ptr().cast(), std::ptr::null_mut(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT) };
+}
+
+/// Jogo, apresentação ou janela sem barra de título cobrindo o monitor inteiro.
+/// O estado "ocupado" do Windows não serve: sobreposições o ligam sem nada em tela cheia.
 fn fullscreen() -> bool {
     let mut state = 0;
-    let ok = unsafe { SHQueryUserNotificationState(&mut state) } == 0;
-    ok && matches!(state, QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE)
+    if unsafe { SHQueryUserNotificationState(&mut state) } == 0 && matches!(state, QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE) {
+        return true;
+    }
+    unsafe {
+        let window = GetForegroundWindow();
+        let mut class = [0u16; 64];
+        let len = GetClassNameW(window, class.as_mut_ptr(), class.len() as i32) as usize;
+        if window.is_null() || matches!(String::from_utf16_lossy(&class[..len]).as_str(), "Progman" | "WorkerW") {
+            return false;
+        }
+        let mut rect = std::mem::zeroed();
+        let mut monitor: MONITORINFO = std::mem::zeroed();
+        monitor.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetWindowRect(window, &mut rect) == 0 || GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY), &mut monitor) == 0 {
+            return false;
+        }
+        let m = monitor.rcMonitor;
+        GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT == 0 && GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION != WS_CAPTION && rect.left <= m.left && rect.top <= m.top && rect.right >= m.right && rect.bottom >= m.bottom
+    }
 }
 
 async fn on_event(app: AppHandle, event: Value, project: String) -> String {
@@ -106,6 +152,7 @@ async fn on_event(app: AppHandle, event: Value, project: String) -> String {
         }
         Some("Stop") => {
             add(&app, "terminou", &event, &project, None);
+            play("terminou");
         }
         Some("PermissionRequest") => {
             let kind = match event["tool_name"].as_str() {
@@ -115,9 +162,11 @@ async fn on_event(app: AppHandle, event: Value, project: String) -> String {
             };
             // Plano se revisa no app; em tela cheia a ilha está escondida.
             if kind == "esperando" || fullscreen() {
+                play("esperando");
                 add(&app, "esperando", &event, &project, None);
                 return String::new();
             }
+            play(kind);
             let (tx, rx) = oneshot::channel();
             let id = add(&app, kind, &event, &project, Some(tx));
             let answer = {
@@ -190,12 +239,60 @@ fn typing(window: WebviewWindow, on: bool, _state: State<'_, Shared>) {
     }
 }
 
+fn open_panel(app: &AppHandle) {
+    let _ = app.emit("abrir", ());
+}
+
+fn toggle_sound() -> bool {
+    if let Some(f) = mute_file() {
+        let _ = if f.exists() { std::fs::remove_file(&f) } else { std::fs::write(&f, "") };
+    }
+    !mute_file().is_some_and(|f| f.exists())
+}
+
+static PANEL_OPEN: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn panel(open: bool) {
+    PANEL_OPEN.store(open, Ordering::Relaxed);
+}
+
+/// A ilha não pega foco, então não há "perdeu o foco": observa o botão do mouse fora dela.
+fn watch_outside_clicks(window: WebviewWindow) {
+    let mut was_down = false;
+    loop {
+        std::thread::sleep(Duration::from_millis(30));
+        // O bit baixo pega cliques que começam e terminam entre duas leituras.
+        let [left, right] = [VK_LBUTTON, VK_RBUTTON].map(|k| unsafe { GetAsyncKeyState(k as i32) });
+        let down = left < 0 || right < 0;
+        let pressed = (down && !was_down) || (left | right) & 1 != 0;
+        was_down = down;
+        if !pressed || !PANEL_OPEN.load(Ordering::Relaxed) {
+            continue;
+        }
+        let (Ok(c), Ok(p), Ok(s)) = (window.cursor_position(), window.outer_position(), window.outer_size()) else { continue };
+        let inside = c.x >= p.x as f64 && c.y >= p.y as f64 && c.x < p.x as f64 + s.width as f64 && c.y < p.y as f64 + s.height as f64;
+        if !inside {
+            let _ = window.emit("fora", ());
+        }
+    }
+}
+
+#[tauri::command]
+fn sound(item: State<'_, CheckMenuItem<tauri::Wry>>) {
+    let on = toggle_sound();
+    let _ = item.set_checked(on);
+    if on {
+        play("terminou");
+    }
+}
+
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| open_panel(app)))
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(Shared::default())
-        .invoke_handler(tauri::generate_handler![list, decide, answer, release, dismiss, fit, typing])
+        .invoke_handler(tauri::generate_handler![list, decide, answer, release, dismiss, fit, typing, sound, panel])
         .setup(|app| {
             let secret = dock_lib::ensure_secret()?;
             let pipe = dock_lib::pipe_name();
@@ -205,18 +302,26 @@ fn main() {
             tauri::async_runtime::spawn(dock_lib::serve(server, pipe, secret, move |e, p| on_event(handle.clone(), e, p)));
 
             let auto = CheckMenuItem::with_id(app, "auto", "Abrir com o Windows", true, app.autolaunch().is_enabled().unwrap_or(false), None::<&str>)?;
+            let sound = CheckMenuItem::with_id(app, "sound", "Som", true, !mute_file().is_some_and(|f| f.exists()), None::<&str>)?;
+            let sound_item = sound.clone();
             let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
+            app.manage(sound.clone());
+            let open = MenuItem::with_id(app, "open", "Abrir o painel", true, None::<&str>)?;
             let item = auto.clone();
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().cloned().ok_or("sem ícone")?)
                 .tooltip("Dock · Um produto Prumo")
-                .menu(&Menu::with_items(app, &[&auto, &quit])?)
+                .menu(&Menu::with_items(app, &[&open, &sound, &auto, &quit])?)
                 .on_menu_event(move |app, ev| match ev.id().as_ref() {
                     "auto" => {
                         let al = app.autolaunch();
                         let _ = if al.is_enabled().unwrap_or(false) { al.disable() } else { al.enable() };
                         let _ = item.set_checked(al.is_enabled().unwrap_or(false));
                     }
+                    "sound" => {
+                        let _ = sound_item.set_checked(toggle_sound());
+                    }
+                    "open" => open_panel(app),
                     "quit" => app.exit(0),
                     _ => {}
                 })
@@ -225,6 +330,8 @@ fn main() {
             let window = app.get_webview_window("main").ok_or("sem janela")?;
             fit(window.clone(), 156.0, 54.0);
             window.show()?;
+            let watched = window.clone();
+            std::thread::spawn(move || watch_outside_clicks(watched));
             std::thread::spawn(move || {
                 let mut hidden = false;
                 loop {

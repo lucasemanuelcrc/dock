@@ -166,6 +166,39 @@ where
     Some(())
 }
 
+/// Começo da resposta final, sem marcação, para o aviso de término.
+pub fn snippet(text: &str) -> String {
+    let clean: String = text.chars().filter(|c| !matches!(c, '*' | '`' | '#')).collect();
+    let line = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    match line.char_indices().nth(140) {
+        Some((end, _)) => format!("{}…", line[..end].trim_end()),
+        None => line,
+    }
+}
+
+/// Som curto e baixo (WAV mono em memória), uma nota após a outra.
+pub fn chime(notes: &[f32]) -> Vec<u8> {
+    const RATE: u32 = 22_050;
+    const LEN: u32 = RATE / 8;
+    let size = LEN * 2 * notes.len() as u32;
+    let mut wav = Vec::with_capacity(44 + size as usize);
+    wav.extend(b"RIFF");
+    wav.extend((36 + size).to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend([16u32.to_le_bytes(), 0x0001_0001u32.to_le_bytes(), RATE.to_le_bytes(), (RATE * 2).to_le_bytes(), 0x0010_0002u32.to_le_bytes()].concat());
+    wav.extend(b"data");
+    wav.extend(size.to_le_bytes());
+    for hz in notes {
+        for i in 0..LEN {
+            // Entra rápido e some suave, para não estalar.
+            let fade = (i as f32 / 200.0).min(1.0) * (1.0 - i as f32 / LEN as f32);
+            let v = (i as f32 * hz * std::f32::consts::TAU / RATE as f32).sin() * fade * 3500.0;
+            wav.extend((v as i16).to_le_bytes());
+        }
+    }
+    wav
+}
+
 /// O que o usuário clicou.
 pub enum Choice {
     Allow,

@@ -1,4 +1,4 @@
-use dock_lib::{ask, bind, hook_output, serve, Choice};
+use dock_lib::{ask, bind, chime, hook_output, serve, snippet, Choice};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -39,6 +39,16 @@ async fn dock_fechado_ou_lento_nao_decide() {
     assert_eq!(ask(&pipe("ninguem"), SECRET, &json!({}), "x", Duration::from_secs(5)).await, None);
     let p = start("lento").await;
     assert_eq!(ask(&p, SECRET, &json!({ "espera": true }), "x", Duration::from_millis(300)).await, None);
+}
+
+#[test]
+fn trecho_curto_sem_marcacao_e_som_valido() {
+    assert_eq!(snippet("## Feito\n\n**Tudo** `certo`."), "Feito Tudo certo.");
+    let longo = snippet(&"ação ".repeat(100));
+    assert!(longo.ends_with('…') && longo.chars().count() <= 141);
+    let wav = chime(&[660.0, 880.0]);
+    assert_eq!(&wav[..4], b"RIFF");
+    assert_eq!(u32::from_le_bytes(wav[40..44].try_into().unwrap()) as usize, wav.len() - 44);
 }
 
 #[test]
