@@ -626,7 +626,11 @@ fn main() {
                 WindowEvent::DragDrop(DragDropEvent::Enter { .. }) => {
                     let _ = app.emit("arrastando", ());
                 }
+                WindowEvent::DragDrop(DragDropEvent::Leave) => {
+                    let _ = app.emit("soltou", ());
+                }
                 WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
+                    let _ = app.emit("soltou", ());
                     let state = app.state::<Shelf>();
                     let mut list = state.0.lock().unwrap();
                     for path in paths.iter().rev() {

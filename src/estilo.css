@@ -1,4 +1,4 @@
-:root { color-scheme:dark; --ilha:#0a0c0d; --linha:#ffffff1a; --texto:#eef2f1; --apagado:#8b9693; --cor:#f4f6f8; --ok:#63e6a4; --pede:#ffb454 }
+:root { color-scheme:dark; --ilha:#0a0c0d; --linha:#ffffff1a; --texto:#eef2f1; --apagado:#8b9693; --cor:#f4f6f8; --ok:#63e6a4; --pede:#ffb454; --mola:cubic-bezier(.3,1.35,.5,1) }
 * { box-sizing:border-box; margin:0; padding:0 }
 html, body { background:transparent; overflow:hidden; user-select:none }
 body { color:var(--texto); font:15px/1.45 'Outfit Variable', system-ui, sans-serif }
@@ -9,9 +9,10 @@ button:disabled { opacity:.4; cursor:default }
 
 /* A janela tem o tamanho desta caixa. */
 .caixa { width:max-content; padding:8px 12px 16px }
-.ilha { display:block; background:var(--ilha); border:1px solid var(--linha); box-shadow:0 6px 14px #0007; border-radius:28px; animation:abrir .32s cubic-bezier(.2,1.3,.4,1); transform-origin:top center }
-@keyframes abrir { from { opacity:0; transform:scale(.82) } }
-@media (prefers-reduced-motion:reduce) { .ilha { animation:none } }
+.ilha { display:block; background:var(--ilha); border:1px solid var(--linha); box-shadow:0 6px 14px #0007; border-radius:28px; animation:abrir .42s var(--mola); transform-origin:top center }
+@keyframes abrir { from { opacity:0; transform:scale(.3, .2) } 40% { opacity:1 } }
+.ilha > * { animation:surgir .3s .08s backwards }
+@keyframes surgir { from { opacity:0 } }
 
 .pilula { display:flex; align-items:center; gap:10px; padding:8px 18px; border-radius:99px; font-size:13px; white-space:nowrap; max-width:600px }
 .pilula span { color:var(--apagado); overflow:hidden; text-overflow:ellipsis }
@@ -53,9 +54,12 @@ pre { font:13px/1.6 'JetBrains Mono', monospace; background:#ffffff0a; border-ra
 @keyframes prazo { to { transform:scaleX(0) } }
 
 .ponto { flex:none; width:9px; height:9px; border-radius:50%; background:var(--cor); box-shadow:0 0 10px var(--cor) }
-.painel nav { display:flex; gap:6px; align-items:center }
+.painel nav { display:flex; gap:6px; align-items:center; position:relative }
+.painel nav .barra { position:absolute; top:50%; height:29px; margin-top:-14.5px; border-radius:99px; background:var(--cor); transition:left .38s var(--mola), width .38s var(--mola) }
 .painel nav button { padding:5px 14px; border-radius:99px; color:var(--apagado); font-size:13px }
-.painel nav button[aria-current] { color:#0a0c0d; background:var(--cor); font-weight:600 }
+.painel nav button { position:relative; transition:color .25s, background-color .2s }
+.painel nav button[aria-current] { color:#0a0c0d; font-weight:600 }
+.painel nav button:not([aria-current]):hover { color:var(--texto); background:#ffffff12 }
 .corpo { max-height:420px; overflow-y:auto; margin-top:10px; min-height:96px }
 .link { font-size:inherit; color:inherit; text-decoration:underline; text-underline-offset:2px }
 .vazio { color:var(--apagado); font-size:13px; padding:14px 0 }
@@ -75,7 +79,7 @@ input:not(.op):not([type='checkbox']) { width:100%; padding:9px 14px; border:1px
 .tirar { padding:4px 10px; color:var(--apagado); cursor:pointer }
 svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle }
 .painel nav .fim { display:flex; gap:2px; align-items:center }
-.fichas { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; padding-top:6px }
+.fichas { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; padding:6px 6px 2px }
 .ficha { position:relative; text-align:center; font-size:12px }
 .ficha .pega { cursor:grab }
 .ficha .mini { display:grid; place-items:center; height:74px; margin-bottom:4px; overflow:hidden; border-radius:12px; background:#ffffff0d; color:var(--apagado); font-weight:700; letter-spacing:.06em }
@@ -96,3 +100,42 @@ svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7;
 .copia em { font-style:normal; font-size:12px; color:var(--apagado) }
 .pilula.aviso { padding-right:8px }
 .pilula.aviso > button:first-child { display:flex; align-items:center; gap:10px; cursor:pointer }
+
+/* Entrada em cascata e saída. */
+.ficha { animation:subir .34s var(--mola) backwards }
+.corpo .deslizar, .corpo .linha { animation:subir .34s var(--mola) backwards }
+.corpo .deslizar .linha { animation:none }
+.rolagem > :nth-child(2) { animation-delay:45ms }
+.rolagem > :nth-child(3) { animation-delay:90ms }
+.rolagem > :nth-child(4) { animation-delay:135ms }
+.rolagem > :nth-child(n+5) { animation-delay:180ms }
+.ajustes > * { animation:subir .34s var(--mola) backwards }
+@keyframes subir { from { opacity:0; transform:translateY(9px) } }
+.ficha.saindo { animation:encolher .22s ease-in forwards }
+@keyframes encolher { to { opacity:0; transform:scale(.6) } }
+.corpo .deslizar.saindo { animation:recolher .22s ease-in forwards; max-height:90px }
+@keyframes recolher { to { opacity:0; max-height:0; border-width:0 } }
+
+/* Luz ao passar o mouse. */
+.ficha .mini { border:1px solid transparent; transition:transform .2s var(--mola), border-color .2s, box-shadow .2s }
+.ficha:hover .mini { transform:translateY(-3px) scale(1.04); border-color:var(--cor); box-shadow:0 0 16px -4px var(--cor) }
+.linha, .copia { border-radius:10px; transition:background-color .2s }
+.linha:hover, .copia:hover { background:#ffffff0d }
+.btn, .op, .chip { transition:border-color .2s, box-shadow .2s, transform .2s var(--mola) }
+.btn:hover, .op:hover, .chip:hover { border-color:var(--cor); box-shadow:0 0 14px -5px var(--cor) }
+.btn:active, .op:active, .chip:active { transform:scale(.96) }
+.tirar, .painel nav .fim button { transition:color .2s, transform .2s var(--mola) }
+.tirar:hover, .painel nav .fim button:hover { color:var(--texto); transform:scale(1.2) }
+.parada { transition:box-shadow .2s, border-color .2s }
+.parada:hover { border-color:#ffffff59; box-shadow:0 0 16px -2px #ffffff40 }
+/* Arquivo sendo arrastado para o Dock: pode soltar. */
+.ilha.soltar { border-color:var(--cor); box-shadow:0 0 22px -2px var(--cor) }
+
+/* Só pulsa o que espera por você. */
+.sinal:not(.ok), .traco.pede { animation:pulsar 1.5s ease-out infinite }
+@keyframes pulsar { 0% { box-shadow:0 0 0 0 #ffb454b3 } 70%, 100% { box-shadow:0 0 0 7px #ffb45400 } }
+
+.painel.fechando { animation:fechar .2s ease-in forwards; pointer-events:none }
+@keyframes fechar { to { opacity:0; transform:scale(.3, .2) } }
+
+@media (prefers-reduced-motion:reduce) { *, *::before { animation-duration:1ms !important; animation-delay:0ms !important; transition:none !important } .prazo { animation-duration:30s !important } .sinal, .traco { animation:none !important } }

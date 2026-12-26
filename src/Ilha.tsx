@@ -16,6 +16,7 @@ export default function Ilha() {
   const [cartoes, setCartoes] = useState<Cartao[]>([])
   const [escolhido, setEscolhido] = useState<number>()
   const [aba, setAba] = useState<Aba>()
+  const [soltar, setSoltar] = useState(false)
   // Pedidos que chegam com o painel aberto passam na frente dele.
   const abertoEm = useRef(0)
   const ultimo = useRef(0)
@@ -59,7 +60,7 @@ export default function Ilha() {
 
   // Abrir o programa de novo, ou clicar no ícone perto do relógio, abre o painel.
   useEffect(() => aoPedirPainel(() => abrir('arquivos')), [])
-  useEffect(() => aoArrastar(() => abrir('arquivos')), [])
+  useEffect(() => aoArrastar(() => (abrir('arquivos'), setSoltar(true)), () => setSoltar(false)), [])
   ultimo.current = Math.max(ultimo.current, ...cartoes.map((c) => c.id))
 
   useEffect(() => {
@@ -97,7 +98,7 @@ export default function Ilha() {
   if (atual && (!aba || atual.id > abertoEm.current)) {
     conteudo = <Pedido key={atual.id} c={atual} outros={cartoes.length - 1} verLista={() => abrir('claude')} />
   } else if (aba) {
-    conteudo = <Painel key="painel" aba={aba} setAba={setAba} fechar={() => setAba(undefined)} claude={historico} avisos={cartoes.filter((c) => !pede(c)).map((c) => c.id)} />
+    conteudo = <Painel key="painel" soltar={soltar} aba={aba} setAba={setAba} fechar={() => setAba(undefined)} claude={historico} avisos={cartoes.filter((c) => !pede(c)).map((c) => c.id)} />
   } else if (novo) {
     conteudo = (
       <div className="ilha pilula aviso" key={novo.id}>

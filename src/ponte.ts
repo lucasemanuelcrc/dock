@@ -46,10 +46,10 @@ export function aoClicarFora(fechar: () => void) {
   return () => void parar.then((f) => f())
 }
 
-export function aoArrastar(chegou: () => void) {
+export function aoArrastar(chegou: () => void, saiu: () => void) {
   if (!isTauri()) return () => {}
-  const parar = listen('arrastando', chegou)
-  return () => void parar.then((f) => f())
+  const parar = [listen('arrastando', chegou), listen('soltou', saiu)]
+  return () => parar.forEach((p) => void p.then((f) => f()))
 }
 
 /** Lista que vem do programa: pega a atual e acompanha as mudanças. */

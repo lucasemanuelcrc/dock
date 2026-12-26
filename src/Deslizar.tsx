@@ -11,15 +11,16 @@ export default function Deslizar({ apagar, rotulo, children }: { apagar: () => v
   const [x, setX] = useState(0)
   const inicio = useRef<number>(undefined)
   const arrastou = useRef(false)
+  const [saindo, setSaindo] = useState(false)
 
   const soltar = () => {
     inicio.current = undefined
-    if (Math.abs(x) > 90) apagar()
-    setX(0)
+    if (Math.abs(x) > 90) setSaindo(true)
+    else setX(0)
   }
 
   return (
-    <div className={x ? 'deslizar indo' : 'deslizar'}>
+    <div className={`deslizar${x ? ' indo' : ''}${saindo ? ' saindo' : ''}`} onAnimationEnd={(e) => e.animationName === 'recolher' && apagar()}>
       <span className={x > 0 ? 'fundo esquerda' : 'fundo'}><Lixeira /></span>
       <div
         className="frente"
@@ -42,7 +43,7 @@ export default function Deslizar({ apagar, rotulo, children }: { apagar: () => v
         onClickCapture={(e) => arrastou.current && (e.stopPropagation(), (arrastou.current = false))}
       >
         {children}
-        <button className="tirar" aria-label={rotulo} onClick={apagar}>✕</button>
+        <button className="tirar" aria-label={rotulo} onClick={() => setSaindo(true)}>✕</button>
       </div>
     </div>
   )

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import Deslizar, { Lixeira } from './Deslizar'
 import { acompanhar, aoClicarFora, chamar } from './ponte'
@@ -20,6 +20,7 @@ const tipo = (a: Arquivo) => (a.dir ? 'PASTA' : a.name.includes('.') ? a.name.sp
 
 function Arquivos({ arquivos }: { arquivos: Arquivo[] }) {
   const inicio = useRef<{ x: number; y: number }>(undefined)
+  const [saindo, setSaindo] = useState<string>()
 
   // Só vira arrasto depois de o mouse andar um pouco com o botão apertado.
   const arrastar = (a: Arquivo, e: React.PointerEvent) => {
@@ -32,8 +33,13 @@ function Arquivos({ arquivos }: { arquivos: Arquivo[] }) {
   if (!arquivos.length) return <p className="vazio">Arraste um arquivo até aqui. Depois é só arrastar para onde quiser.</p>
   return (
     <div className="rolagem fichas">
-      {arquivos.map((a) => (
-        <div className={a.missing ? 'ficha sumiu' : 'ficha'} key={a.path}>
+      {arquivos.map((a, i) => (
+        <div
+          className={`ficha${a.missing ? ' sumiu' : ''}${saindo === a.path ? ' saindo' : ''}`}
+          key={a.path}
+          style={{ animationDelay: saindo === a.path ? '0ms' : `${Math.min(i, 8) * 45}ms` }}
+          onAnimationEnd={(e) => e.animationName === 'encolher' && void chamar('shelf_remove', { path: a.path })}
+        >
           <div
             className="pega"
             title={a.missing ? `${a.name}: não está mais no lugar` : a.name}
@@ -43,7 +49,7 @@ function Arquivos({ arquivos }: { arquivos: Arquivo[] }) {
             <div className="mini">{a.image && !a.missing ? <img src={convertFileSrc(a.path)} alt="" draggable={false} /> : tipo(a)}</div>
             <span>{curto(a.name)}</span>
           </div>
-          <button className="x" aria-label={`Tirar ${a.name} da prateleira`} onClick={() => chamar('shelf_remove', { path: a.path })}>✕</button>
+          <button className="x" aria-label={`Tirar ${a.name} da prateleira`} onClick={() => setSaindo(a.path)}>✕</button>
         </div>
       ))}
     </div>
@@ -109,12 +115,27 @@ function Ajustes() {
   )
 }
 
-export default function Painel({ aba, setAba, fechar, claude, avisos }: { aba: Aba; setAba: (a: Aba) => void; fechar: () => void; claude: ReactNode; avisos: number[] }) {
+export default function Painel({ aba, setAba, fechar: fecharJa, claude, avisos, soltar }: { soltar: boolean; aba: Aba; setAba: (a: Aba) => void; fechar: () => void; claude: ReactNode; avisos: number[] }) {
   const arquivos = useLista<Arquivo>('shelf', 'shelf_list')
   const textos = useLista<string>('copies', 'copies_list')
   // Apagar tudo só vale depois de 5 segundos (ou ao sair da aba), para dar tempo de desfazer.
   const [apagando, setApagando] = useState<() => void>()
   const desfez = useRef(false)
+  // Só fecha de verdade quando a animação de encolher termina.
+  const [fechando, setFechando] = useState(false)
+  const fechar = () => setFechando(true)
+  const nav = useRef<HTMLElement>(null)
+  const [barra, setBarra] = useState<{ left: number; width: number }>()
+
+  useLayoutEffect(() => {
+    const medir = () => {
+      const b = nav.current?.querySelector<HTMLElement>('[aria-current]')
+      if (b) setBarra({ left: b.offsetLeft, width: b.offsetWidth })
+    }
+    medir()
+    // A fonte pode chegar depois e mudar a largura das abas.
+    void document.fonts.ready.then(medir)
+  }, [aba])
 
   useEffect(() => {
     if (!apagando) return
@@ -143,8 +164,13 @@ export default function Painel({ aba, setAba, fechar, claude, avisos }: { aba: A
     : []
 
   return (
-    <div className="ilha aberta painel" onKeyDown={(e) => e.key === 'Escape' && fechar()}>
-      <nav>
+    <div
+      className={`ilha aberta painel${soltar ? ' soltar' : ''}${fechando ? ' fechando' : ''}`}
+      onKeyDown={(e) => e.key === 'Escape' && fechar()}
+      onAnimationEnd={(e) => e.animationName === 'fechar' && fecharJa()}
+    >
+      <nav ref={nav}>
+        {barra && <span className="barra" style={barra} />}
         {(Object.keys(SISTEMAS) as Aba[]).map((a) => (
           <button key={a} aria-current={a === aba ? 'page' : undefined} onClick={() => (setApagando(undefined), setAba(a))}>{SISTEMAS[a]}</button>
         ))}
@@ -157,7 +183,7 @@ export default function Painel({ aba, setAba, fechar, claude, avisos }: { aba: A
           <button aria-label="Fechar" onClick={fechar}>✕</button>
         </span>
       </nav>
-      <div className="corpo">
+      <div className="corpo" key={aba}>
         {apagando ? (
           <p className="vazio" role="status">
             Apagado. <button className="link" onClick={() => ((desfez.current = true), setApagando(undefined))}>Desfazer</button>
