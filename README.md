@@ -43,8 +43,11 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## Instalar
 
+Gere o instalador e abra o arquivo que aparece em `src-tauri/target/release/bundle/nsis/`:
+
 ```powershell
-npm run tauri build -- --no-bundle
-node scripts/instalar.mjs            # mostra o que mudaria no settings.json
-node scripts/instalar.mjs --aplicar  # grava, guardando uma cópia do anterior
+npm run tauri build
 ```
+
+Depois, no Dock, abra **Ajustes → Conectar ao Claude**. Ele mostra o que vai mudar no `settings.json` e só grava
+com a sua confirmação. Desinstalar o Dock também o desconecta.

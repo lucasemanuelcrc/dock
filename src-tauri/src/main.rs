@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use dock_lib::conexao;
 use dock_lib::guardados;
 use dock_lib::posicao::{self, Posicao};
 use dock_lib::Choice;
@@ -612,7 +613,43 @@ fn sound(app: AppHandle, item: State<'_, CheckMenuItem<tauri::Wry>>) -> Config {
     config(app)
 }
 
+/// O `dock-hook.exe` que veio junto deste programa.
+fn hook_path() -> Option<String> {
+    let exe = std::env::current_exe().ok()?.with_file_name("dock-hook.exe");
+    exe.exists().then(|| exe.to_string_lossy().replace('\\', "/"))
+}
+
+#[derive(serde::Serialize)]
+struct Conexao {
+    ligado: bool,
+    arquivo: String,
+    hook: String,
+}
+
+#[tauri::command]
+fn connection() -> Result<Conexao, String> {
+    let arquivo = conexao::arquivo().ok_or("sem pasta do usuário")?;
+    let hook = hook_path().ok_or("Falta o dock-hook.exe ao lado do Dock. Reinstale.")?;
+    let ligado = conexao::ligado(&conexao::ler(&arquivo)?, &hook);
+    Ok(Conexao { ligado, arquivo: arquivo.to_string_lossy().into_owned(), hook })
+}
+
+/// Só é chamado pelo botão de confirmar, depois de a tela mostrar o que muda.
+#[tauri::command]
+fn set_connection(on: bool) -> Result<Conexao, String> {
+    let atual = connection()?;
+    conexao::gravar(std::path::Path::new(&atual.arquivo), on.then_some(atual.hook.as_str()))?;
+    connection()
+}
+
 fn main() {
+    // Chamado pelo desinstalador: tira os ganchos para o Claude não procurar um programa que sumiu.
+    if std::env::args().any(|a| a == "--desconectar") {
+        if let Some(arquivo) = conexao::arquivo().filter(|a| a.exists()) {
+            let _ = conexao::gravar(&arquivo, None);
+        }
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| open_panel(app)))
         .plugin(tauri_plugin_autostart::Builder::new().build())
@@ -643,7 +680,7 @@ fn main() {
             }
         })
         .manage(Mutex::new(load_position()))
-        .invoke_handler(tauri::generate_handler![list, decide, answer, release, dismiss, fit, typing, sound, panel, drag, config, set_position, set_autostart, open_claude, shelf_list, shelf_remove, shelf_drag, copies_list, copy_again, copies_remove, set_history])
+        .invoke_handler(tauri::generate_handler![list, decide, answer, release, dismiss, fit, typing, sound, panel, drag, config, set_position, set_autostart, open_claude, shelf_list, shelf_remove, shelf_drag, copies_list, copy_again, copies_remove, set_history, connection, set_connection])
         .setup(|app| {
             let secret = dock_lib::ensure_secret()?;
             let pipe = dock_lib::pipe_name();

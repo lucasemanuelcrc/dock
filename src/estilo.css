@@ -37,6 +37,8 @@ h2, legend { font-size:17px; font-weight:400; margin:12px 0 4px }
 .ajustes p { margin:0 }
 .ajustes label { display:flex; align-items:center; gap:10px; cursor:pointer }
 .ajustes .dica { color:var(--apagado); font-size:13px }
+.conexao { display:grid; gap:8px; justify-items:start; border-top:1px solid var(--linha); padding-top:10px }
+.conexao pre { margin:0; max-width:100% }
 .ajustes .chip[aria-pressed="true"] { background:var(--cor); color:var(--ilha) }
 .op { display:flex; width:100%; gap:12px; align-items:baseline; padding:10px 14px; border:1px solid var(--linha); border-radius:16px; margin-top:8px }
 .op b { font-weight:600; min-width:96px }

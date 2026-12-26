@@ -90,7 +90,7 @@ export default function Ilha() {
       {[...cartoes].reverse().map((c) =>
         pede(c) ? <div key={c.id}>{linha(c)}</div> : <Deslizar key={c.id} rotulo={`Apagar o aviso de ${c.project}`} apagar={() => dispensar(c.id)}>{linha(c)}</Deslizar>,
       )}
-      {!cartoes.length && <p className="vazio">Nenhum aviso. Perguntas e permissões aparecem aqui sozinhas.</p>}
+      {!cartoes.length && <p className="vazio">Nenhum aviso. Perguntas e permissões aparecem aqui sozinhas. Na primeira vez, ligue o Dock ao Claude em Ajustes.</p>}
     </div>
   )
 

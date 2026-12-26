@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { convertFileSrc } from '@tauri-apps/api/core'
+import Conexao from './Conexao'
 import Deslizar, { Lixeira } from './Deslizar'
 import { acompanhar, aoClicarFora, chamar } from './ponte'
 
@@ -111,6 +112,7 @@ function Ajustes() {
         <input type="checkbox" checked={c.windows} onChange={(e) => pedir('set_autostart', { on: e.target.checked })} />
         Abrir com o Windows
       </label>
+      <Conexao />
     </div>
   )
 }

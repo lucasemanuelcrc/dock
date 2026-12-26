@@ -1,6 +1,7 @@
 //! Canal local entre o `dock-hook` e o Dock: named pipe com prova mútua de um segredo.
 //! O segredo nunca trafega, então quem só ocupa o nome do pipe não consegue aprovar nada.
 
+pub mod conexao;
 pub mod guardados;
 pub mod posicao;
 
