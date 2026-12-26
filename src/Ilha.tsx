@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
-import Painel, { EXEMPLO, SISTEMAS, type Aba } from './Painel'
-import { aoPedirPainel, chamar, ouvir, type Cartao, type Pergunta } from './ponte'
-import { useLembrete } from './lembrete'
+import Deslizar from './Deslizar'
+import Painel, { type Aba } from './Painel'
+import { aoArrastar, aoPedirPainel, chamar, ouvir, type Cartao, type Pergunta } from './ponte'
 
 const resumo = { pergunta: 'fez uma pergunta', permissao: 'pede permissão', terminou: 'terminou', esperando: 'espera você no Claude' }
 const pede = (c: Cartao) => c.kind === 'pergunta' || c.kind === 'permissao'
 const sinal = (c: Cartao) => (c.kind === 'terminou' ? 'sinal ok' : 'sinal')
 
-const trecho = (c: Cartao): string => (c.kind === 'terminou' && c.input) || ''
+const ha = (at: number) => {
+  const min = Math.floor((Date.now() - at) / 60000)
+  return min < 1 ? 'agora' : min < 60 ? `há ${min} min` : `há ${Math.floor(min / 60)} h`
+}
 
 export default function Ilha() {
   const [cartoes, setCartoes] = useState<Cartao[]>([])
   const [escolhido, setEscolhido] = useState<number>()
-  const [aba, setAba] = useState<Aba | undefined>(EXEMPLO ? 'stash' : undefined)
+  const [aba, setAba] = useState<Aba>()
   // Pedidos que chegam com o painel aberto passam na frente dele.
   const abertoEm = useRef(0)
   const ultimo = useRef(0)
@@ -38,7 +41,6 @@ export default function Ilha() {
     setAba(undefined)
     void chamar('dismiss', { id: c.id })
   }
-  const lembrete = useLembrete()
   const [recente, setRecente] = useState<number>()
   const caixa = useRef<HTMLDivElement>(null)
   const maior = useRef(0)
@@ -56,7 +58,8 @@ export default function Ilha() {
   }, [aviso?.id])
 
   // Abrir o programa de novo, ou clicar no ícone perto do relógio, abre o painel.
-  useEffect(() => aoPedirPainel(() => abrir('stash')), [])
+  useEffect(() => aoPedirPainel(() => abrir('arquivos')), [])
+  useEffect(() => aoArrastar(() => abrir('arquivos')), [])
   ultimo.current = Math.max(ultimo.current, ...cartoes.map((c) => c.id))
 
   useEffect(() => {
@@ -71,45 +74,44 @@ export default function Ilha() {
   const atual = pedidos.find((c) => c.id === escolhido) ?? pedidos[0]
   const novo = cartoes.find((c) => c.id === recente)
 
+  const dispensar = (id: number) => void chamar('dismiss', { id })
+  const linha = (c: Cartao) => (
+    <button className="linha" onClick={() => (pede(c) ? (setEscolhido(c.id), setAba(undefined)) : void irAoClaude(c))}>
+      <i className={sinal(c)} />
+      <b>{c.project}</b>
+      <span>· {resumo[c.kind]}</span>
+      <em>{pede(c) ? 'ver' : ha(c.at)}</em>
+    </button>
+  )
   const historico = (
-    <>
-      {cartoes.map((c) => (
-        <button className="linha" key={c.id} onClick={() => (pede(c) ? (setEscolhido(c.id), setAba(undefined)) : void irAoClaude(c))}>
-          <i className={sinal(c)} />
-          <b>{c.project}</b>
-          <span>{resumo[c.kind]}{trecho(c) ? ` · ${trecho(c)}` : c.title && ` · ${c.title}`}</span>
-          <em>{pede(c) ? 'ver' : 'abrir no Claude'}</em>
-        </button>
-      ))}
+    <div className="rolagem">
+      {/* Pedido esperando resposta não se apaga: só os avisos. */}
+      {[...cartoes].reverse().map((c) =>
+        pede(c) ? <div key={c.id}>{linha(c)}</div> : <Deslizar key={c.id} rotulo={`Apagar o aviso de ${c.project}`} apagar={() => dispensar(c.id)}>{linha(c)}</Deslizar>,
+      )}
       {!cartoes.length && <p className="vazio">Nenhum aviso. Perguntas e permissões aparecem aqui sozinhas.</p>}
-    </>
+    </div>
   )
 
   let conteudo
   if (atual && (!aba || atual.id > abertoEm.current)) {
     conteudo = <Pedido key={atual.id} c={atual} outros={cartoes.length - 1} verLista={() => abrir('claude')} />
   } else if (aba) {
-    conteudo = <Painel key="painel" aba={aba} setAba={setAba} fechar={() => setAba(undefined)} claude={historico} />
+    conteudo = <Painel key="painel" aba={aba} setAba={setAba} fechar={() => setAba(undefined)} claude={historico} avisos={cartoes.filter((c) => !pede(c)).map((c) => c.id)} />
   } else if (novo) {
     conteudo = (
-      <button className={trecho(novo) ? 'ilha pilula com-trecho' : 'ilha pilula'} key={novo.id} {...arrastavel(() => void irAoClaude(novo))}>
-        <i className={sinal(novo)} />
-        <b>{novo.project}</b>
-        <span>{resumo[novo.kind]}{novo.title && ` · “${novo.title}”`}</span>
-        {trecho(novo) && <p>{trecho(novo)}</p>}
-      </button>
-    )
-  } else if (lembrete) {
-    conteudo = (
-      <button className="ilha pilula" key="lembrete" data-sistema={lembrete.aba} {...arrastavel(() => abrir(lembrete.aba))}>
-        <i className="ponto" />
-        <b>{SISTEMAS[lembrete.aba]}</b>
-        <span>{lembrete.texto}</span>
-      </button>
+      <div className="ilha pilula aviso" key={novo.id}>
+        <button {...arrastavel(() => void irAoClaude(novo))}>
+          <i className={sinal(novo)} />
+          <b>{novo.project}</b>
+          <span>{resumo[novo.kind]}</span>
+        </button>
+        <button className="tirar" aria-label="Dispensar o aviso" onClick={() => (setRecente(undefined), dispensar(novo.id))}>✕</button>
+      </div>
     )
   } else {
     conteudo = (
-      <button className="ilha pilula parada" key="parada" aria-label={`Abrir o Dock, ${cartoes.length} avisos`} {...arrastavel(() => abrir(cartoes.length ? 'claude' : 'stash'))}>
+      <button className="ilha pilula parada" key="parada" aria-label={`Abrir o Dock, ${cartoes.length} avisos`} {...arrastavel(() => abrir(cartoes.length ? 'claude' : 'arquivos'))}>
         <i className={cartoes.some((c) => c.kind !== 'terminou') ? 'traco pede' : cartoes.length ? 'traco ok' : 'traco'} />
       </button>
     )

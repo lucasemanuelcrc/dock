@@ -12,13 +12,14 @@ export type Cartao = {
   tool: string
   cwd: string
   input: any
+  at: number
 }
 
-const base = { session: 's', cwd: 'C:\\exemplos\\loja-exemplo', project: 'loja-exemplo', title: 'Ajustar o carrinho' }
+const base = { session: 's', cwd: 'C:\\exemplos\\loja-exemplo', project: 'loja-exemplo', title: 'Ajustar o carrinho', at: Date.now() }
 const exemplos: Record<string, Cartao[]> = {
   pergunta: [{ ...base, id: 1, kind: 'pergunta', tool: 'AskUserQuestion', input: { questions: [{ question: 'Onde guardar o carrinho?', options: [{ label: 'No navegador', description: 'Fica só neste aparelho' }, { label: 'No banco', description: 'Acompanha a conta' }] }] } }],
   permissao: [{ ...base, id: 2, kind: 'permissao', tool: 'PowerShell', input: { command: 'npm install --save-dev vitest' } }],
-  terminou: [{ ...base, id: 3, kind: 'terminou', tool: '', input: 'O carrinho agora guarda os itens no navegador. Falta testar no celular.' }],
+  terminou: [{ ...base, id: 3, kind: 'terminou', tool: '', input: null }],
 }
 // No navegador comum (sem Tauri) mostra dados de exemplo: ?ver=pergunta | permissao | terminou
 const exemplo = exemplos[new URLSearchParams(location.search).get('ver') ?? ''] ?? []
@@ -42,6 +43,20 @@ export function aoPedirPainel(abrir: () => void) {
 export function aoClicarFora(fechar: () => void) {
   if (!isTauri()) return () => {}
   const parar = listen('fora', fechar)
+  return () => void parar.then((f) => f())
+}
+
+export function aoArrastar(chegou: () => void) {
+  if (!isTauri()) return () => {}
+  const parar = listen('arrastando', chegou)
+  return () => void parar.then((f) => f())
+}
+
+/** Lista que vem do programa: pega a atual e acompanha as mudanças. */
+export function acompanhar<T>(evento: string, comando: string, aoMudar: (lista: T[]) => void) {
+  if (!isTauri()) return () => {}
+  const parar = listen<T[]>(evento, (e) => aoMudar(e.payload))
+  parar.then(() => invoke<T[]>(comando)).then(aoMudar)
   return () => void parar.then((f) => f())
 }
 

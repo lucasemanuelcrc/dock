@@ -24,11 +24,12 @@
         "resizable": false,
         "focus": false,
         "focusable": false,
-        "visible": false
+        "visible": true
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost https://ponbzcfkbzulrzstpgbv.supabase.co"
+      "assetProtocol": { "enable": true, "scope": [] },
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {

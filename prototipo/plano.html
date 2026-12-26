@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Dock: plano das mudanças</title>
+<link rel="stylesheet" href="../node_modules/@fontsource-variable/outfit/index.css">
+<style>
+  body { margin:0; width:1200px; padding:36px 40px 40px; background:#16191c; color:#eef2f1; font:15px/1.45 'Outfit Variable', system-ui, sans-serif }
+  h1 { margin:0 0 4px; font-size:28px }
+  .sub { margin:0 0 26px; color:#8b9693 }
+  .grade { display:grid; grid-template-columns:1fr 1fr; gap:22px }
+  section { background:#1d2125; border-radius:18px; padding:20px }
+  h2 { margin:0 0 4px; font-size:18px }
+  h2 i { display:inline-block; width:26px; font-style:normal; color:#63e6a4 }
+  .porque { margin:0 0 16px; color:#8b9693; font-size:14px }
+  .ilha { background:#0a0c0d; border:1px solid #ffffff1a; border-radius:24px; padding:14px 16px }
+  .abas { display:flex; gap:6px; align-items:center; font-size:13px; color:#8b9693; margin-bottom:10px }
+  .abas span { padding:4px 13px; border-radius:99px }
+  .abas .on { background:#f4f6f8; color:#0a0c0d; font-weight:600 }
+  .fim { margin-left:auto; display:flex; gap:10px; align-items:center }
+  svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle }
+  .fichas { display:grid; grid-template-columns:repeat(4,1fr); gap:10px }
+  .ficha { position:relative; text-align:center; font-size:12px }
+  .mini { height:70px; border-radius:12px; display:grid; place-items:center; background:#171a1d; margin-bottom:5px; font-weight:700; letter-spacing:.06em; color:#8b9693 }
+  .x { position:absolute; top:-6px; right:-4px; width:20px; height:20px; border-radius:50%; background:#eef2f1; color:#0a0c0d; font-size:11px; line-height:20px }
+  .linha { display:flex; gap:10px; align-items:center; padding:9px 4px; border-bottom:1px solid #ffffff1a }
+  .linha:last-child { border:0 }
+  .linha span { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  .linha em { font-style:normal; color:#8b9693 }
+  .ponto { width:9px; height:9px; border-radius:50%; background:#63e6a4; box-shadow:0 0 10px #63e6a4; flex:none }
+  .arrastada { position:relative; overflow:hidden; border-bottom:1px solid #ffffff1a }
+  .arrastada .fundo { position:absolute; inset:4px 0; border-radius:10px; background:#5a2626; display:flex; justify-content:flex-end; align-items:center; padding-right:16px }
+  .arrastada .linha { position:relative; background:#0a0c0d; transform:translateX(-96px); border:0; width:100% }
+  .pilula { display:flex; gap:10px; align-items:center; width:max-content; margin:0 auto; padding:10px 14px 10px 18px; border-radius:99px }
+  .pilula em { font-style:normal; color:#8b9693 }
+  .antes { opacity:.55; font-size:13px; margin-bottom:12px }
+  .rotulo { font-size:12px; color:#8b9693; margin:0 0 6px; text-transform:uppercase; letter-spacing:.08em }
+  .fluxo { display:grid; grid-template-columns:1fr 1fr; gap:10px }
+  .fluxo div { background:#0a0c0d; border:1px solid #ffffff1a; border-radius:16px; padding:14px; font-size:14px }
+  .fluxo b { display:block; margin-bottom:4px }
+</style>
+
+<h1>Dock: plano das mudanças</h1>
+<p class="sub">Desenho com dados de exemplo. Nada disso está funcionando ainda.</p>
+
+<div class="grade">
+  <section>
+    <h2><i>1</i>Arquivos com miniatura</h2>
+    <p class="porque">Imagem aparece como imagem. Nome curto, sem o endereço da pasta. Lixeira no lugar do texto grande.</p>
+    <div class="ilha">
+      <div class="abas"><span>Claude</span><span class="on">Arquivos</span><span>Copiados</span><span>Ajustes</span>
+        <div class="fim"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>✕</div></div>
+      <div class="fichas">
+        <div class="ficha"><div class="mini" style="background:linear-gradient(150deg,#3b6fe0,#8fd0ff 55%,#2b8a5a 56%,#1c5a3c)"></div>praia.jpg</div>
+        <div class="ficha"><span class="x">✕</span><div class="mini" style="background:linear-gradient(#e9edf0 22%,#c9d1d8 23%,#f6f7f8 24%)"></div>Captura…3220</div>
+        <div class="ficha"><div class="mini">ZIP</div>projeto.zip</div>
+        <div class="ficha"><div class="mini">PDF</div>Contrato…final</div>
+      </div>
+    </div>
+    <p class="porque" style="margin:12px 0 0">O ✕ aparece ao passar o mouse. Tirar da lista não apaga o arquivo do computador.</p>
+  </section>
+
+  <section>
+    <h2><i>2</i>Excluir com facilidade</h2>
+    <p class="porque">Arrastar a linha para o lado apaga. A lixeira apaga tudo, com “Desfazer” por 5 segundos.</p>
+    <div class="ilha">
+      <div class="abas"><span class="on">Claude</span><span>Arquivos</span><span>Copiados</span><span>Ajustes</span>
+        <div class="fim"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>✕</div></div>
+      <div class="linha"><i class="ponto"></i><span><b>loja-exemplo</b> <em>· terminou</em></span><em>há 2 min ✕</em></div>
+      <div class="arrastada">
+        <div class="fundo"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></div>
+        <div class="linha"><i class="ponto"></i><span><b>site-exemplo</b> <em>· terminou</em></span><em>há 8 min ✕</em></div>
+      </div>
+      <div class="linha"><i class="ponto"></i><span><b>api-exemplo</b> <em>· terminou</em></span><em>há 1 h ✕</em></div>
+    </div>
+    <p class="porque" style="margin:12px 0 0">Vale igual para Copiados.</p>
+  </section>
+
+  <section>
+    <h2><i>3</i>Aviso mais limpo</h2>
+    <p class="porque">Sai o parágrafo embolado. Fica só quem terminou, com um ✕ para dispensar sem abrir o Claude.</p>
+    <p class="rotulo">Hoje</p>
+    <div class="ilha antes"><i class="ponto" style="display:inline-block"></i> <b>loja-exemplo</b> terminou<br>Pronto O carrinho de exemplo agora guarda os itens. Falta testar no celular. Também ajustei o…</div>
+    <p class="rotulo">Proposta</p>
+    <div class="ilha pilula"><i class="ponto"></i><b>loja-exemplo</b><em>terminou</em><span style="margin-left:14px;color:#8b9693">✕</span></div>
+  </section>
+
+  <section>
+    <h2><i>4</i>Quieto quando você está no Claude</h2>
+    <p class="porque">O Dock olha qual janela está na frente.</p>
+    <div class="fluxo">
+      <div><b>Claude na frente</b>Nada abre e não toca som. Perguntas e permissões aparecem direto no Claude, sem espera.</div>
+      <div><b>Você em outro programa</b>Como hoje: a ilha avisa, e dá para responder por ela.</div>
+    </div>
+    <p class="porque" style="margin:14px 0 0">Limite: o Dock não sabe qual conversa está aberta. Com o Claude na frente, ele fica quieto para todas.</p>
+  </section>
+</div>
+</html>

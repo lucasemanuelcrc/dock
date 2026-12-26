@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use dock_lib::guardados;
 use dock_lib::posicao::{self, Posicao};
 use dock_lib::Choice;
 use serde::Serialize;
@@ -10,13 +11,14 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewWindow};
+use tauri::{AppHandle, DragDropEvent, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewWindow, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
 use tokio::sync::oneshot;
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION, WS_EX_TRANSPARENT, EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindow, SwitchToThisWindow, SW_RESTORE, WS_EX_TOOLWINDOW};
 use windows_sys::Win32::Foundation::{CloseHandle, BOOL, FALSE, HWND, LPARAM, TRUE};
 use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows_sys::Win32::System::DataExchange::{GetClipboardSequenceNumber, IsClipboardFormatAvailable, RegisterClipboardFormatW};
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::UI::Shell::*;
@@ -35,6 +37,8 @@ struct Card {
     tool: String,
     cwd: String,
     input: Value,
+    /// Quando chegou, em milissegundos.
+    at: u64,
 }
 
 struct Pending {
@@ -52,6 +56,13 @@ struct Store {
 
 /// Caixa de seleção do menu, para acompanhar a tela de ajustes.
 struct AutoItem(CheckMenuItem<tauri::Wry>);
+
+/// Caminhos na prateleira.
+struct Shelf(Mutex<Vec<String>>);
+
+/// Textos copiados. Ficam só na memória: somem ao fechar o Dock.
+#[derive(Default)]
+struct Copies(Mutex<Vec<String>>);
 
 type Shared = Mutex<Store>;
 
@@ -77,10 +88,8 @@ fn add(app: &AppHandle, kind: &'static str, event: &Value, project: &str, reply:
             session,
             tool: text("tool_name"),
             cwd: text("cwd"),
-            input: match kind {
-                "terminou" => dock_lib::snippet(event["last_assistant_message"].as_str().unwrap_or_default()).into(),
-                _ => event["tool_input"].clone(),
-            },
+            input: event["tool_input"].clone(),
+            at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64),
         };
         s.list.push(Pending { card, event: event.clone(), reply });
         s.next
@@ -156,10 +165,13 @@ async fn on_event(app: AppHandle, event: Value, project: String) -> String {
             let title: String = event["prompt"].as_str().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ").chars().take(48).collect();
             app.state::<Shared>().lock().unwrap().titles.entry(session).or_insert(title);
         }
+        Some("Stop") if claude_in_front() => {}
         Some("Stop") => {
             add(&app, "terminou", &event, &project, None);
             play("terminou");
         }
+        // Sem decisão na hora: o Claude pergunta no próprio app, sem espera.
+        Some("PermissionRequest") if claude_in_front() => {}
         Some("PermissionRequest") => {
             let kind = match event["tool_name"].as_str() {
                 Some("AskUserQuestion") => "pergunta",
@@ -175,11 +187,25 @@ async fn on_event(app: AppHandle, event: Value, project: String) -> String {
             play(kind);
             let (tx, rx) = oneshot::channel();
             let id = add(&app, kind, &event, &project, Some(tx));
+            let mut went_to_claude = false;
             let answer = {
                 let _gone = Gone(app.clone(), id);
-                tokio::time::timeout(RELEASE_AFTER, rx).await.ok().and_then(Result::ok).unwrap_or_default()
+                let mut rx = rx;
+                let deadline = tokio::time::Instant::now() + RELEASE_AFTER;
+                loop {
+                    // Se a pessoa for para o Claude enquanto o pedido espera, ele vai para lá.
+                    match tokio::time::timeout(Duration::from_millis(400), &mut rx).await {
+                        Ok(answer) => break answer.unwrap_or_default(),
+                        Err(_) if claude_in_front() => {
+                            went_to_claude = true;
+                            break String::new();
+                        }
+                        Err(_) if tokio::time::Instant::now() >= deadline => break String::new(),
+                        Err(_) => {}
+                    }
+                }
             };
-            if answer.is_empty() {
+            if answer.is_empty() && !went_to_claude {
                 add(&app, "esperando", &event, &project, None);
             }
             return answer;
@@ -307,12 +333,13 @@ struct Config {
     travado: bool,
     som: bool,
     windows: bool,
+    copias: bool,
 }
 
 #[tauri::command]
 fn config(app: AppHandle) -> Config {
     let p = app.state::<Mutex<Posicao>>().lock().unwrap().clone();
-    Config { modo: p.modo, travado: p.travado, som: !mute_file().is_some_and(|f| f.exists()), windows: app.autolaunch().is_enabled().unwrap_or(false) }
+    Config { modo: p.modo, travado: p.travado, som: !mute_file().is_some_and(|f| f.exists()), windows: app.autolaunch().is_enabled().unwrap_or(false), copias: history_on() }
 }
 
 #[tauri::command]
@@ -369,6 +396,7 @@ fn panel(open: bool) {
 /// A ilha não pega foco, então não há "perdeu o foco": observa o botão do mouse fora dela.
 fn watch_outside_clicks(window: WebviewWindow) {
     let mut was_down = false;
+    let mut pressed_outside = false;
     let mut before = None;
     loop {
         std::thread::sleep(Duration::from_millis(30));
@@ -378,42 +406,182 @@ fn watch_outside_clicks(window: WebviewWindow) {
         // O bit baixo pega cliques que começam e terminam entre duas leituras.
         let [left, right] = [VK_LBUTTON, VK_RBUTTON].map(|k| unsafe { GetAsyncKeyState(k as i32) });
         let down = left < 0 || right < 0;
-        let pressed = (down && !was_down) || (left | right) & 1 != 0;
+        let quick = !down && !was_down && (left | right) & 1 != 0;
+        let pressed = (down && !was_down) || quick;
+        let released = (!down && was_down) || quick;
         was_down = down;
-        if !pressed || !PANEL_OPEN.load(Ordering::Relaxed) {
+        if !pressed && !released {
             continue;
         }
         let Ok(c) = window.cursor_position() else { continue };
-        let inside = [previous, rect].into_iter().flatten().any(|(p, s)| {
+        let outside = ![previous, rect].into_iter().flatten().any(|(p, s)| {
             c.x >= p.x as f64 && c.y >= p.y as f64 && c.x < p.x as f64 + s.width as f64 && c.y < p.y as f64 + s.height as f64
         });
-        if !inside {
+        if pressed {
+            pressed_outside = outside;
+        }
+        if released && pressed_outside && outside && PANEL_OPEN.load(Ordering::Relaxed) {
             let _ = window.emit("fora", ());
         }
     }
 }
 
-/// Janela do app do Claude. As sobreposições dele (transparentes ou sem título) não contam.
-unsafe extern "system" fn find_claude(window: HWND, found: LPARAM) -> BOOL {
-    let ex = GetWindowLongW(window, GWL_EXSTYLE) as u32;
-    if IsWindowVisible(window) == 0 || ex & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW) != 0 || GetWindowTextLengthW(window) == 0 {
-        return TRUE;
+fn dock_file(name: &str) -> Option<std::path::PathBuf> {
+    Some(dock_lib::secret_path()?.with_file_name(name))
+}
+
+fn load_shelf() -> Shelf {
+    let list = dock_file("prateleira.json").and_then(|f| std::fs::read_to_string(f).ok()).and_then(|s| serde_json::from_str(&s).ok());
+    Shelf(Mutex::new(list.unwrap_or_default()))
+}
+
+fn shelf_changed(app: &AppHandle) {
+    let paths = app.state::<Shelf>().0.lock().unwrap().clone();
+    if let (Some(f), Ok(s)) = (dock_file("prateleira.json"), serde_json::to_string(&paths)) {
+        let _ = std::fs::write(f, s);
     }
+    allow_previews(app, &paths);
+    let _ = app.emit("shelf", paths.iter().map(|p| guardados::descrever(p)).collect::<Vec<_>>());
+}
+
+fn allow_previews(app: &AppHandle, paths: &[String]) {
+    for path in paths.iter().filter(|p| guardados::descrever(p).image) {
+        let _ = app.asset_protocol_scope().allow_file(path);
+    }
+}
+
+#[tauri::command]
+fn shelf_list(shelf: State<'_, Shelf>) -> Vec<guardados::Arquivo> {
+    shelf.0.lock().unwrap().iter().map(|p| guardados::descrever(p)).collect()
+}
+
+/// Tira só da prateleira; o arquivo continua onde está.
+#[tauri::command]
+fn shelf_remove(app: AppHandle, path: String) {
+    app.state::<Shelf>().0.lock().unwrap().retain(|p| *p != path);
+    shelf_changed(&app);
+}
+
+/// Começa o arrasto para outro programa. Só vale para o que já está na prateleira.
+#[tauri::command]
+fn shelf_drag(window: WebviewWindow, path: String) {
+    if !window.state::<Shelf>().0.lock().unwrap().contains(&path) || !std::path::Path::new(&path).exists() {
+        return;
+    }
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        // Sempre cópia: o destino nunca pode mover o original.
+        let options = drag::Options { mode: drag::DragMode::Copy, ..Default::default() };
+        let icon = drag::Image::Raw(include_bytes!("../icons/32x32.png").to_vec());
+        if let Err(e) = drag::start_drag(&target, drag::DragItem::Files(vec![path.into()]), icon, |_, _| {}, options) {
+            eprintln!("arrasto: {e}");
+        }
+    });
+}
+
+/// Programas de senha marcam o que copiam para não entrar em históricos.
+fn private_copy() -> bool {
+    ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore", "CanIncludeInClipboardHistory"].iter().any(|name| {
+        let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
+        unsafe { IsClipboardFormatAvailable(RegisterClipboardFormatW(wide.as_ptr())) != 0 }
+    })
+}
+
+fn history_on() -> bool {
+    !dock_file("sem-copias").is_some_and(|f| f.exists())
+}
+
+fn watch_clipboard(app: AppHandle) {
+    // O que já estava copiado antes de o Dock abrir fica de fora.
+    let mut last = unsafe { GetClipboardSequenceNumber() };
+    loop {
+        std::thread::sleep(Duration::from_millis(400));
+        let now = unsafe { GetClipboardSequenceNumber() };
+        if now == last {
+            continue;
+        }
+        if !history_on() || private_copy() {
+            last = now;
+            continue;
+        }
+        let text = match arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
+            Ok(text) => text,
+            // Outro programa está com a área de transferência aberta: tenta de novo.
+            Err(arboard::Error::ClipboardOccupied) => continue,
+            Err(_) => String::new(),
+        };
+        last = now;
+        if guardados::vale_guardar(&text) {
+            let state = app.state::<Copies>();
+            let mut list = state.0.lock().unwrap();
+            guardados::no_topo(&mut list, text, guardados::MAX_COPIAS);
+            let _ = app.emit("copies", list.clone());
+        }
+    }
+}
+
+#[tauri::command]
+fn copies_list(copies: State<'_, Copies>) -> Vec<String> {
+    copies.0.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn copy_again(text: String) -> bool {
+    arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).is_ok()
+}
+
+#[tauri::command]
+fn copies_remove(app: AppHandle, text: String) {
+    let state = app.state::<Copies>();
+    let mut list = state.0.lock().unwrap();
+    list.retain(|t| *t != text);
+    let _ = app.emit("copies", list.clone());
+}
+
+fn copies_clear(app: AppHandle) {
+    app.state::<Copies>().0.lock().unwrap().clear();
+    let _ = app.emit("copies", Vec::<String>::new());
+}
+
+#[tauri::command]
+fn set_history(app: AppHandle, on: bool) -> Config {
+    if let Some(f) = dock_file("sem-copias") {
+        let _ = if on { std::fs::remove_file(f) } else { std::fs::write(f, "") };
+    }
+    if !on {
+        copies_clear(app.clone());
+    }
+    config(app)
+}
+
+/// A janela é do app do Claude? (no terminal a janela é de outro programa)
+unsafe fn is_claude(window: HWND) -> bool {
     let mut pid = 0;
     GetWindowThreadProcessId(window, &mut pid);
     let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if process.is_null() {
-        return TRUE;
+        return false;
     }
     let mut path = [0u16; 512];
     let mut len = path.len() as u32;
     let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut len) != 0;
     CloseHandle(process);
-    if ok && String::from_utf16_lossy(&path[..len as usize]).to_lowercase().ends_with("\\claude.exe") {
-        *(found as *mut HWND) = window;
-        return FALSE;
+    ok && String::from_utf16_lossy(&path[..len as usize]).to_lowercase().ends_with("\\claude.exe")
+}
+
+/// Quem está olhando para o Claude não precisa de aviso.
+fn claude_in_front() -> bool {
+    unsafe { is_claude(GetForegroundWindow()) }
+}
+
+/// As sobreposições do app (transparentes ou sem título) não contam como janela dele.
+unsafe extern "system" fn find_claude(window: HWND, found: LPARAM) -> BOOL {
+    let ex = GetWindowLongW(window, GWL_EXSTYLE) as u32;
+    if IsWindowVisible(window) == 0 || ex & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW) != 0 || GetWindowTextLengthW(window) == 0 || !is_claude(window) {
+        return TRUE;
     }
-    TRUE
+    *(found as *mut HWND) = window;
+    FALSE
 }
 
 /// `false` = o app do Claude não está aberto.
@@ -449,8 +617,29 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| open_panel(app)))
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(Shared::default())
+        .manage(load_shelf())
+        .manage(Copies::default())
+        .on_window_event(|window, event| {
+            let app = window.app_handle();
+            match event {
+                // Arquivo chegando: abre a prateleira para a pessoa ver onde soltar.
+                WindowEvent::DragDrop(DragDropEvent::Enter { .. }) => {
+                    let _ = app.emit("arrastando", ());
+                }
+                WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
+                    let state = app.state::<Shelf>();
+                    let mut list = state.0.lock().unwrap();
+                    for path in paths.iter().rev() {
+                        guardados::no_topo(&mut list, path.to_string_lossy().into_owned(), guardados::MAX_ARQUIVOS);
+                    }
+                    drop(list);
+                    shelf_changed(app);
+                }
+                _ => {}
+            }
+        })
         .manage(Mutex::new(load_position()))
-        .invoke_handler(tauri::generate_handler![list, decide, answer, release, dismiss, fit, typing, sound, panel, drag, config, set_position, set_autostart, open_claude])
+        .invoke_handler(tauri::generate_handler![list, decide, answer, release, dismiss, fit, typing, sound, panel, drag, config, set_position, set_autostart, open_claude, shelf_list, shelf_remove, shelf_drag, copies_list, copy_again, copies_remove, set_history])
         .setup(|app| {
             let secret = dock_lib::ensure_secret()?;
             let pipe = dock_lib::pipe_name();
@@ -469,7 +658,7 @@ fn main() {
             let item = auto.clone();
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().cloned().ok_or("sem ícone")?)
-                .tooltip("Dock · Um produto Prumo")
+                .tooltip("Dock")
                 .menu(&Menu::with_items(app, &[&open, &sound, &auto, &quit])?)
                 .on_menu_event(move |app, ev| match ev.id().as_ref() {
                     "auto" => {
@@ -488,9 +677,14 @@ fn main() {
 
             let window = app.get_webview_window("main").ok_or("sem janela")?;
             fit(window.clone(), 156.0, 54.0);
+            // A janela precisa nascer visível (tauri.conf.json): escondida, o WebView2 se registra depois e recusa arquivos soltos.
             window.show()?;
+            let paths = app.state::<Shelf>().0.lock().unwrap().clone();
+            allow_previews(app.handle(), &paths);
             let watched = window.clone();
             std::thread::spawn(move || watch_outside_clicks(watched));
+            let handle = app.handle().clone();
+            std::thread::spawn(move || watch_clipboard(handle));
             std::thread::spawn(move || {
                 let mut hidden = false;
                 loop {

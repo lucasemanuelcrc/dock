@@ -6,13 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "tauri": "tauri",
-    "test": "node --test tests/"
+    "tauri": "tauri"
   },
   "dependencies": {
     "@fontsource-variable/outfit": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5",
-    "@supabase/supabase-js": "^2.121.0",
     "@tauri-apps/api": "^2",
     "react": "^19",
     "react-dom": "^19"

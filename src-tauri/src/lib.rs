@@ -1,6 +1,7 @@
 //! Canal local entre o `dock-hook` e o Dock: named pipe com prova mútua de um segredo.
 //! O segredo nunca trafega, então quem só ocupa o nome do pipe não consegue aprovar nada.
 
+pub mod guardados;
 pub mod posicao;
 
 use hmac::{Hmac, Mac};
@@ -166,16 +167,6 @@ where
     // Espera o hook ler e fechar antes de soltar o pipe.
     let _ = timeout(HANDSHAKE, r.read(&mut eof)).await;
     Some(())
-}
-
-/// Começo da resposta final, sem marcação, para o aviso de término.
-pub fn snippet(text: &str) -> String {
-    let clean: String = text.chars().filter(|c| !matches!(c, '*' | '`' | '#')).collect();
-    let line = clean.split_whitespace().collect::<Vec<_>>().join(" ");
-    match line.char_indices().nth(140) {
-        Some((end, _)) => format!("{}…", line[..end].trim_end()),
-        None => line,
-    }
 }
 
 /// Som curto e baixo (WAV mono em memória), uma nota após a outra.

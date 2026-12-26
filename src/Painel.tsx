@@ -1,155 +1,78 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { aoClicarFora, chamar } from './ponte'
-import { anotar, areaDe, entrar, lerStack, lerStash, lerWallet, sair, supabase } from './prumo'
-import { PALPITES } from './stash/entender.js'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { convertFileSrc } from '@tauri-apps/api/core'
+import Deslizar, { Lixeira } from './Deslizar'
+import { acompanhar, aoClicarFora, chamar } from './ponte'
 
-export const SISTEMAS = { claude: 'Claude', stash: 'Stash', wallet: 'Wallet', stack: 'stack_', ajustes: 'Ajustes' }
+export const SISTEMAS = { claude: 'Claude', arquivos: 'Arquivos', copiados: 'Copiados', ajustes: 'Ajustes' }
 export type Aba = keyof typeof SISTEMAS
 
-// No navegador, ?exemplo mostra o painel com dados inventados, sem login.
-export const EXEMPLO = new URLSearchParams(location.search).has('exemplo')
-const amostra = {
-  stash: [{ id: '1', texto: 'Entregar trabalho de exemplo', area: 'Faculdade', atrasado: false }],
-  wallet: [{ id: '1', nome: 'Assinatura de exemplo', cents: 2990, data: '2026-12-28', em: 2 }],
-  stack: [{ id: '1', nome: 'Trilha de exemplo', parei: 'Variáveis', proximo: 'Funções', feitos: 2, total: 8 }],
+type Arquivo = { path: string; name: string; dir: boolean; image: boolean; missing: boolean }
+
+function useLista<T>(evento: string, comando: string) {
+  const [lista, setLista] = useState<T[]>([])
+  useEffect(() => acompanhar<T>(evento, comando, setLista), [])
+  return lista
 }
 
-export const reais = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-export const quandoCai = (em: number) => (em === 1 ? 'amanhã' : `em ${em} dias`)
-/** Só a ilha pede o foco quando há onde digitar. */
-export const digitar = { onMouseDown: (e: React.MouseEvent<HTMLInputElement>) => {
-  const campo = e.currentTarget
-  void chamar('typing', { on: true }).then(() => campo.focus())
-} }
+/** Nome cortado no meio, para o começo e a extensão continuarem visíveis. */
+const curto = (nome: string) => (nome.length > 16 ? `${nome.slice(0, 7)}…${nome.slice(-8)}` : nome)
+const tipo = (a: Arquivo) => (a.dir ? 'PASTA' : a.name.includes('.') ? a.name.split('.').pop()!.slice(0, 4).toUpperCase() : 'ARQ')
 
-export function useLogado() {
-  const [logado, setLogado] = useState(EXEMPLO)
-  useEffect(() => {
-    if (EXEMPLO || !supabase) return
-    const { data } = supabase.auth.onAuthStateChange((_, sessao) => setLogado(!!sessao))
-    return () => data.subscription.unsubscribe()
-  }, [])
-  return logado
-}
+function Arquivos({ arquivos }: { arquivos: Arquivo[] }) {
+  const inicio = useRef<{ x: number; y: number }>(undefined)
 
-function useLeitura<T>(ler: () => Promise<T>, exemplo: T) {
-  const [dados, setDados] = useState<T | undefined>(EXEMPLO ? exemplo : undefined)
-  const [erro, setErro] = useState(false)
-  const carregar = () => {
-    if (EXEMPLO) return
-    setErro(false)
-    ler().then(setDados, () => setErro(true))
-  }
-  useEffect(carregar, [])
-  return { dados, erro, carregar }
-}
-
-function Lista<T>({ leitura, vazio, children }: { leitura: { dados?: T[]; erro: boolean; carregar: () => void }; vazio: string; children: (item: T) => ReactNode }) {
-  if (leitura.erro)
-    return (
-      <p className="vazio">
-        Não consegui buscar. <button className="link" onClick={leitura.carregar}>Tentar de novo</button>
-      </p>
-    )
-  if (!leitura.dados) return <p className="vazio">Buscando…</p>
-  if (!leitura.dados.length) return <p className="vazio">{vazio}</p>
-  return <>{leitura.dados.map(children)}</>
-}
-
-function Stash() {
-  const leitura = useLeitura(lerStash, amostra.stash)
-  const [texto, setTexto] = useState('')
-  const [perguntar, setPerguntar] = useState(false)
-  const [recado, setRecado] = useState('')
-
-  async function guardar(area: string) {
-    try {
-      if (!EXEMPLO) await anotar(texto.trim(), area)
-      setRecado(`Guardado em ${area}.`)
-      setTexto('')
-      setPerguntar(false)
-      leitura.carregar()
-    } catch {
-      setRecado('Não consegui guardar. O texto continua aqui.')
-    }
+  // Só vira arrasto depois de o mouse andar um pouco com o botão apertado.
+  const arrastar = (a: Arquivo, e: React.PointerEvent) => {
+    const i = inicio.current
+    if (!i || e.buttons !== 1 || Math.hypot(e.clientX - i.x, e.clientY - i.y) < 4) return
+    inicio.current = undefined
+    void chamar('shelf_drag', { path: a.path })
   }
 
-  async function enviar(e: FormEvent) {
-    e.preventDefault()
-    if (!texto.trim()) return
-    const area = EXEMPLO ? null : await areaDe(texto.trim()).catch(() => null)
-    if (area) await guardar(area)
-    else setPerguntar(true)
-  }
-
+  if (!arquivos.length) return <p className="vazio">Arraste um arquivo até aqui. Depois é só arrastar para onde quiser.</p>
   return (
-    <>
-      <form className="anotar" onSubmit={enviar}>
-        <input {...digitar} value={texto} maxLength={3000} placeholder="Anotar uma frase no Stash" aria-label="Anotar uma frase no Stash" onChange={(e) => (setTexto(e.target.value), setRecado(''), setPerguntar(false))} />
-        <button className="btn forte" disabled={!texto.trim()}>Guardar</button>
-      </form>
-      {perguntar && (
-        <div className="areas" role="group" aria-label="Em qual área?">
-          <span>Em qual área?</span>
-          {[...Object.keys(PALPITES), 'Ideias'].filter((a, i, todas) => todas.indexOf(a) === i).map((a) => (
-            <button key={a} className="chip" onClick={() => guardar(a)}>{a}</button>
-          ))}
-        </div>
-      )}
-      <p className="recado" role="status">{recado}</p>
-      <Lista leitura={leitura} vazio="Nada vence hoje.">
-        {(i) => (
-          <div className="linha" key={i.id}>
-            <i className="ponto" />
-            <b>{i.texto}</b>
-            <em>{i.atrasado ? 'atrasado' : 'hoje'}</em>
+    <div className="rolagem fichas">
+      {arquivos.map((a) => (
+        <div className={a.missing ? 'ficha sumiu' : 'ficha'} key={a.path}>
+          <div
+            className="pega"
+            title={a.missing ? `${a.name}: não está mais no lugar` : a.name}
+            onPointerDown={(e) => (inicio.current = { x: e.clientX, y: e.clientY })}
+            onPointerMove={(e) => arrastar(a, e)}
+          >
+            <div className="mini">{a.image && !a.missing ? <img src={convertFileSrc(a.path)} alt="" draggable={false} /> : tipo(a)}</div>
+            <span>{curto(a.name)}</span>
           </div>
-        )}
-      </Lista>
-    </>
+          <button className="x" aria-label={`Tirar ${a.name} da prateleira`} onClick={() => chamar('shelf_remove', { path: a.path })}>✕</button>
+        </div>
+      ))}
+    </div>
   )
 }
 
-function Wallet() {
-  const leitura = useLeitura(lerWallet, amostra.wallet)
-  return (
-    <Lista leitura={leitura} vazio="Nenhuma cobrança nos próximos 5 dias.">
-      {(c) => (
-        <div className="linha" key={c.id + c.data}>
-          <i className="ponto" />
-          <b>{c.nome}</b>
-          <span>{quandoCai(c.em)}</span>
-          <em>{reais(c.cents)}</em>
-        </div>
-      )}
-    </Lista>
-  )
-}
+function Copiados({ textos }: { textos: string[] }) {
+  const [copiado, setCopiado] = useState<string>()
 
-function Stack() {
-  const leitura = useLeitura(lerStack, amostra.stack)
+  if (!textos.length) return <p className="vazio">O que você copiar aparece aqui e some quando o Dock fecha.</p>
   return (
-    <Lista leitura={leitura} vazio="Nenhuma trilha em andamento.">
-      {(t) => (
-        <div className="trilha" key={t.id}>
-          <div className="linha">
-            <i className="ponto" />
-            <b>{t.nome}</b>
-            <em>{t.feitos} de {t.total}</em>
-          </div>
-          <p>Próximo: <b>{t.proximo}</b></p>
-          {t.parei && <p>Parei em: {t.parei}</p>}
-        </div>
-      )}
-    </Lista>
+    <div className="rolagem">
+      {textos.map((t) => (
+        <Deslizar key={t} rotulo="Apagar este texto" apagar={() => void chamar('copies_remove', { text: t })}>
+          <button className="copia" onClick={async () => (await chamar('copy_again', { text: t })) === true && setCopiado(t)}>
+            <span>{t.slice(0, 300)}</span>
+            <em>{copiado === t ? 'copiado' : 'copiar'}</em>
+          </button>
+        </Deslizar>
+      ))}
+    </div>
   )
 }
 
 const POSICOES = { cima: 'Em cima', baixo: 'Embaixo', esquerda: 'Esquerda', direita: 'Direita', movel: 'Móvel' }
-type Config = { modo: keyof typeof POSICOES; travado: boolean; som: boolean; windows: boolean }
+type Config = { modo: keyof typeof POSICOES; travado: boolean; som: boolean; windows: boolean; copias: boolean }
 
 function Ajustes() {
-  const [c, setC] = useState<Config>({ modo: 'cima', travado: false, som: true, windows: false })
+  const [c, setC] = useState<Config>({ modo: 'cima', travado: false, som: true, windows: false, copias: true })
   const pedir = (comando: string, args?: Record<string, unknown>) => void chamar(comando, args).then((novo) => novo && setC(novo as Config))
   useEffect(() => pedir('config'), [])
 
@@ -171,6 +94,10 @@ function Ajustes() {
         </>
       )}
       <label>
+        <input type="checkbox" checked={c.copias} onChange={(e) => pedir('set_history', { on: e.target.checked })} />
+        Guardar o que eu copiar
+      </label>
+      <label>
         <input type="checkbox" checked={c.som} onChange={() => pedir('sound')} />
         Som nos avisos
       </label>
@@ -182,57 +109,61 @@ function Ajustes() {
   )
 }
 
-function Entrar() {
-  const [erro, setErro] = useState('')
-  const [indo, setIndo] = useState(false)
-  if (!supabase) return <p className="vazio">Falta o arquivo .env.local com o endereço da conta.</p>
+export default function Painel({ aba, setAba, fechar, claude, avisos }: { aba: Aba; setAba: (a: Aba) => void; fechar: () => void; claude: ReactNode; avisos: number[] }) {
+  const arquivos = useLista<Arquivo>('shelf', 'shelf_list')
+  const textos = useLista<string>('copies', 'copies_list')
+  // Apagar tudo só vale depois de 5 segundos (ou ao sair da aba), para dar tempo de desfazer.
+  const [apagando, setApagando] = useState<() => void>()
+  const desfez = useRef(false)
 
-  async function enviar(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const f = new FormData(e.currentTarget)
-    setIndo(true)
-    setErro(await entrar(String(f.get('email')), String(f.get('senha'))))
-    setIndo(false)
-  }
+  useEffect(() => {
+    if (!apagando) return
+    desfez.current = false
+    const t = setTimeout(() => setApagando(undefined), 5000)
+    return () => {
+      clearTimeout(t)
+      if (!desfez.current) apagando()
+    }
+  }, [apagando])
 
-  return (
-    <form className="entrar" onSubmit={enviar}>
-      <p>Entre com a mesma conta do Wallet, Stash e stack_.</p>
-      <input {...digitar} name="email" type="email" required autoComplete="username" placeholder="E-mail" aria-label="E-mail" />
-      <input {...digitar} name="senha" type="password" required autoComplete="current-password" placeholder="Senha" aria-label="Senha" />
-      <button className="btn forte" disabled={indo}>{indo ? 'Entrando…' : 'Entrar'}</button>
-      <p className="recado" role="alert">{erro}</p>
-    </form>
-  )
-}
-
-export default function Painel({ aba, setAba, fechar, claude }: { aba: Aba; setAba: (a: Aba) => void; fechar: () => void; claude: ReactNode }) {
-  const logado = useLogado()
   useEffect(() => {
     void chamar('panel', { open: true })
     const parar = aoClicarFora(fechar)
     return () => {
       parar()
       void chamar('panel', { open: false })
-      void chamar('typing', { on: false })
     }
   }, [])
 
+  // O que a lixeira apaga na aba atual: só o que está na tela agora.
+  const apagaveis =
+    aba === 'claude' ? avisos.map((id) => () => chamar('dismiss', { id }))
+    : aba === 'arquivos' ? arquivos.map((a) => () => chamar('shelf_remove', { path: a.path }))
+    : aba === 'copiados' ? textos.map((text) => () => chamar('copies_remove', { text }))
+    : []
+
   return (
-    <div className="ilha aberta painel" data-sistema={aba} onKeyDown={(e) => e.key === 'Escape' && fechar()}>
+    <div className="ilha aberta painel" onKeyDown={(e) => e.key === 'Escape' && fechar()}>
       <nav>
         {(Object.keys(SISTEMAS) as Aba[]).map((a) => (
-          <button key={a} data-sistema={a} aria-current={a === aba ? 'page' : undefined} onClick={() => setAba(a)}>{SISTEMAS[a]}</button>
+          <button key={a} aria-current={a === aba ? 'page' : undefined} onClick={() => (setApagando(undefined), setAba(a))}>{SISTEMAS[a]}</button>
         ))}
-        <button className="fim" aria-label="Fechar" onClick={fechar}>✕</button>
+        <span className="fim">
+          {apagaveis.length > 0 && !apagando && (
+            <button aria-label="Apagar tudo desta aba" title="Apagar tudo" onClick={() => setApagando(() => () => apagaveis.forEach((apagar) => void apagar()))}>
+              <Lixeira />
+            </button>
+          )}
+          <button aria-label="Fechar" onClick={fechar}>✕</button>
+        </span>
       </nav>
       <div className="corpo">
-        {aba === 'claude' ? claude : aba === 'ajustes' ? <Ajustes /> : !logado ? <Entrar /> : aba === 'stash' ? <Stash /> : aba === 'wallet' ? <Wallet /> : <Stack />}
+        {apagando ? (
+          <p className="vazio" role="status">
+            Apagado. <button className="link" onClick={() => ((desfez.current = true), setApagando(undefined))}>Desfazer</button>
+          </p>
+        ) : aba === 'claude' ? claude : aba === 'arquivos' ? <Arquivos arquivos={arquivos} /> : aba === 'copiados' ? <Copiados textos={textos} /> : <Ajustes />}
       </div>
-      <footer>
-        <span>Um produto Prumo</span>
-        {logado && !EXEMPLO ? <button className="link" onClick={() => sair()}>Sair da conta</button> : <span />}
-      </footer>
     </div>
   )
 }

@@ -3,18 +3,16 @@
 Uma ilha no topo da tela do Windows que mostra quando o Claude Code precisa de você: perguntas, permissões e
 avisos de término, com o projeto de onde vieram.
 
-Um produto Prumo.
-
 Clique na pílula (ou abra o programa de novo) para ver o painel. Um clique fora dele fecha. Clicar num aviso traz o app do Claude para a frente:
 
 - **Claude:** avisos, perguntas e permissões.
-- **Stash:** o que vence hoje e uma caixa para anotar uma frase.
-- **Wallet:** cobranças dos próximos 5 dias.
-- **stack_:** próximo passo e onde você parou.
-- **Ajustes:** posição (em cima, embaixo, esquerda, direita ou móvel, com trava), som e abrir com o Windows.
+- **Arquivos:** arraste um arquivo até a ilha para guardar e arraste de lá para onde quiser. Guarda o caminho, não uma cópia.
+- **Copiados:** os últimos 20 textos copiados, só na memória.
+Para apagar um item, arraste a linha para o lado ou use o ✕. A lixeira apaga tudo da aba, com desfazer.
 
-Stash, Wallet e stack_ usam a mesma conta dos três. Para isso, crie um .env.local com VITE_SUPABASE_URL e
-VITE_SUPABASE_KEY (a chave pública do projeto).
+Com o app do Claude na frente o Dock fica quieto: nada abre, e perguntas e permissões aparecem direto no Claude.
+
+- **Ajustes:** posição (em cima, embaixo, esquerda, direita ou móvel, com trava), histórico de cópias, som e abrir com o Windows.
 
 ## Como se comporta
 
@@ -33,7 +31,6 @@ Precisa de Node, Rust e Visual Studio Build Tools (C++).
 ```powershell
 npm install
 npm run tauri dev
-npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
