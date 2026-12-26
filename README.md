@@ -5,7 +5,7 @@ avisos de término, com o projeto de onde vieram.
 
 Um produto Prumo.
 
-Clique na pílula (ou abra o programa de novo) para ver o painel. Um clique fora dele fecha:
+Clique na pílula (ou abra o programa de novo) para ver o painel. Um clique fora dele fecha. Clicar num aviso traz o app do Claude para a frente:
 
 - **Claude:** avisos, perguntas e permissões.
 - **Stash:** o que vence hoje e uma caixa para anotar uma frase.

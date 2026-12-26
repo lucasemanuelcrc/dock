@@ -32,6 +32,12 @@ export default function Ilha() {
       if (!moveu) abre()
     },
   })
+  // Clicar num aviso leva ao Claude; sem o app aberto, mostra a lista.
+  const irAoClaude = async (c: Cartao) => {
+    if ((await chamar('open_claude')) !== true) return abrir('claude')
+    setAba(undefined)
+    void chamar('dismiss', { id: c.id })
+  }
   const lembrete = useLembrete()
   const [recente, setRecente] = useState<number>()
   const caixa = useRef<HTMLDivElement>(null)
@@ -68,11 +74,11 @@ export default function Ilha() {
   const historico = (
     <>
       {cartoes.map((c) => (
-        <button className="linha" key={c.id} onClick={() => (pede(c) ? (setEscolhido(c.id), setAba(undefined)) : chamar('dismiss', { id: c.id }))}>
+        <button className="linha" key={c.id} onClick={() => (pede(c) ? (setEscolhido(c.id), setAba(undefined)) : void irAoClaude(c))}>
           <i className={sinal(c)} />
           <b>{c.project}</b>
           <span>{resumo[c.kind]}{trecho(c) ? ` · ${trecho(c)}` : c.title && ` · ${c.title}`}</span>
-          <em>{pede(c) ? 'ver' : 'dispensar'}</em>
+          <em>{pede(c) ? 'ver' : 'abrir no Claude'}</em>
         </button>
       ))}
       {!cartoes.length && <p className="vazio">Nenhum aviso. Perguntas e permissões aparecem aqui sozinhas.</p>}
@@ -86,7 +92,7 @@ export default function Ilha() {
     conteudo = <Painel key="painel" aba={aba} setAba={setAba} fechar={() => setAba(undefined)} claude={historico} />
   } else if (novo) {
     conteudo = (
-      <button className={trecho(novo) ? 'ilha pilula com-trecho' : 'ilha pilula'} key={novo.id} {...arrastavel(() => abrir('claude'))}>
+      <button className={trecho(novo) ? 'ilha pilula com-trecho' : 'ilha pilula'} key={novo.id} {...arrastavel(() => void irAoClaude(novo))}>
         <i className={sinal(novo)} />
         <b>{novo.project}</b>
         <span>{resumo[novo.kind]}{novo.title && ` · “${novo.title}”`}</span>

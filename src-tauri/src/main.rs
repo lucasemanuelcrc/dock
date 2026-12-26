@@ -14,7 +14,9 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, W
 use tauri_plugin_autostart::ManagerExt;
 use tokio::sync::oneshot;
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION, WS_EX_TRANSPARENT};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION, WS_EX_TRANSPARENT, EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindow, SwitchToThisWindow, SW_RESTORE, WS_EX_TOOLWINDOW};
+use windows_sys::Win32::Foundation::{CloseHandle, BOOL, FALSE, HWND, LPARAM, TRUE};
+use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::UI::Shell::*;
@@ -391,6 +393,47 @@ fn watch_outside_clicks(window: WebviewWindow) {
     }
 }
 
+/// Janela do app do Claude. As sobreposições dele (transparentes ou sem título) não contam.
+unsafe extern "system" fn find_claude(window: HWND, found: LPARAM) -> BOOL {
+    let ex = GetWindowLongW(window, GWL_EXSTYLE) as u32;
+    if IsWindowVisible(window) == 0 || ex & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW) != 0 || GetWindowTextLengthW(window) == 0 {
+        return TRUE;
+    }
+    let mut pid = 0;
+    GetWindowThreadProcessId(window, &mut pid);
+    let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if process.is_null() {
+        return TRUE;
+    }
+    let mut path = [0u16; 512];
+    let mut len = path.len() as u32;
+    let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut len) != 0;
+    CloseHandle(process);
+    if ok && String::from_utf16_lossy(&path[..len as usize]).to_lowercase().ends_with("\\claude.exe") {
+        *(found as *mut HWND) = window;
+        return FALSE;
+    }
+    TRUE
+}
+
+/// `false` = o app do Claude não está aberto.
+#[tauri::command]
+fn open_claude() -> bool {
+    let mut window: HWND = std::ptr::null_mut();
+    unsafe {
+        EnumWindows(Some(find_claude), &mut window as *mut HWND as LPARAM);
+        if window.is_null() {
+            return false;
+        }
+        if IsIconic(window) != 0 {
+            ShowWindow(window, SW_RESTORE);
+        }
+        // SetForegroundWindow é recusado aqui: o clique vai para o processo do WebView, não para este.
+        SwitchToThisWindow(window, TRUE);
+    }
+    true
+}
+
 #[tauri::command]
 fn sound(app: AppHandle, item: State<'_, CheckMenuItem<tauri::Wry>>) -> Config {
     let on = toggle_sound();
@@ -407,7 +450,7 @@ fn main() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(Shared::default())
         .manage(Mutex::new(load_position()))
-        .invoke_handler(tauri::generate_handler![list, decide, answer, release, dismiss, fit, typing, sound, panel, drag, config, set_position, set_autostart])
+        .invoke_handler(tauri::generate_handler![list, decide, answer, release, dismiss, fit, typing, sound, panel, drag, config, set_position, set_autostart, open_claude])
         .setup(|app| {
             let secret = dock_lib::ensure_secret()?;
             let pipe = dock_lib::pipe_name();
