@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logo/dock-claro.svg">
+    <img src="logo/dock.svg" alt="Dock" width="260">
+  </picture>
+</p>
+
 # Dock
 
 Uma ilha no topo da tela do Windows que mostra quando o Claude Code precisa de você: perguntas, permissões e
