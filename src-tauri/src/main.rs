@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use dock_lib::posicao::{self, Posicao};
 use dock_lib::Choice;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -46,6 +47,9 @@ struct Store {
     list: Vec<Pending>,
     titles: HashMap<String, String>,
 }
+
+/// Caixa de seleção do menu, para acompanhar a tela de ajustes.
+struct AutoItem(CheckMenuItem<tauri::Wry>);
 
 type Shared = Mutex<Store>;
 
@@ -219,15 +223,118 @@ fn dismiss(app: AppHandle, id: u64) {
     remove(&app, |p| p.card.id != id || p.reply.is_some());
 }
 
+fn position_file() -> Option<std::path::PathBuf> {
+    Some(dock_lib::secret_path()?.with_file_name("posicao.json"))
+}
+
+fn load_position() -> Posicao {
+    position_file().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+fn save_position(app: &AppHandle) {
+    let position = app.state::<Mutex<Posicao>>().lock().unwrap().clone();
+    if let (Some(f), Ok(s)) = (position_file(), serde_json::to_string(&position)) {
+        let _ = std::fs::write(f, s);
+    }
+}
+
+/// Área livre e tamanho da janela, em pixels físicos.
+fn place(window: &WebviewWindow, width: u32, height: u32) {
+    let Ok(Some(m)) = window.primary_monitor() else { return };
+    let area = m.work_area();
+    let p = window.app_handle().state::<Mutex<Posicao>>().lock().unwrap().clone();
+    let _ = window.set_position(PhysicalPosition::new(
+        posicao::lugar(p.ax, area.position.x, area.size.width, width),
+        posicao::lugar(p.ay, area.position.y, area.size.height, height),
+    ));
+}
+
 /// A janela tem o tamanho da ilha, para não bloquear cliques no resto da tela.
 #[tauri::command]
 fn fit(window: WebviewWindow, width: f64, height: f64) {
     let _ = window.set_size(LogicalSize::new(width, height));
-    if let Ok(Some(m)) = window.primary_monitor() {
-        let w = (width * m.scale_factor()) as i32;
-        let area = m.work_area();
-        let _ = window.set_position(PhysicalPosition::new(area.position.x + (area.size.width as i32 - w) / 2, area.position.y));
+    let scale = window.primary_monitor().ok().flatten().map_or(1.0, |m| m.scale_factor());
+    place(&window, (width * scale) as u32, (height * scale) as u32);
+}
+
+/// Segue o mouse enquanto o botão está apertado, em linha reta. `false` = foi só um clique.
+#[tauri::command]
+async fn drag(window: WebviewWindow) -> bool {
+    tauri::async_runtime::spawn_blocking(move || follow_mouse(&window)).await.unwrap_or(false)
+}
+
+fn follow_mouse(window: &WebviewWindow) -> bool {
+    let app = window.app_handle().clone();
+    {
+        let p = app.state::<Mutex<Posicao>>().inner().lock().unwrap();
+        if p.modo != "movel" || p.travado {
+            return false;
+        }
     }
+    let (Ok(start), Ok(from), Ok(size), Ok(Some(m))) = (window.cursor_position(), window.outer_position(), window.outer_size(), window.primary_monitor()) else { return false };
+    let area = m.work_area();
+    let mut horizontal = None;
+    while unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } < 0 {
+        std::thread::sleep(Duration::from_millis(10));
+        let Ok(now) = window.cursor_position() else { break };
+        let (dx, dy) = (now.x - start.x, now.y - start.y);
+        if horizontal.is_none() && dx.abs().max(dy.abs()) > 6.0 {
+            horizontal = Some(dx.abs() > dy.abs());
+        }
+        let Some(h) = horizontal else { continue };
+        {
+            let state = app.state::<Mutex<Posicao>>();
+            let mut p = state.lock().unwrap();
+            if h {
+                p.ax = posicao::fracao(from.x as f64 + dx, area.position.x, area.size.width, size.width);
+            } else {
+                p.ay = posicao::fracao(from.y as f64 + dy, area.position.y, area.size.height, size.height);
+            }
+        }
+        place(window, size.width, size.height);
+    }
+    if horizontal.is_some() {
+        save_position(&app);
+    }
+    horizontal.is_some()
+}
+
+#[derive(Serialize)]
+struct Config {
+    modo: String,
+    travado: bool,
+    som: bool,
+    windows: bool,
+}
+
+#[tauri::command]
+fn config(app: AppHandle) -> Config {
+    let p = app.state::<Mutex<Posicao>>().lock().unwrap().clone();
+    Config { modo: p.modo, travado: p.travado, som: !mute_file().is_some_and(|f| f.exists()), windows: app.autolaunch().is_enabled().unwrap_or(false) }
+}
+
+#[tauri::command]
+fn set_position(window: WebviewWindow, mode: String, locked: bool) -> Config {
+    let app = window.app_handle().clone();
+    {
+        let state = app.state::<Mutex<Posicao>>();
+        let mut p = state.lock().unwrap();
+        p.usar(&mode);
+        p.travado = locked;
+    }
+    save_position(&app);
+    if let Ok(size) = window.outer_size() {
+        place(&window, size.width, size.height);
+    }
+    config(app)
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, on: bool) -> Config {
+    let auto = app.autolaunch();
+    let _ = if on { auto.enable() } else { auto.disable() };
+    let _ = app.state::<AutoItem>().0.set_checked(auto.is_enabled().unwrap_or(false));
+    config(app)
 }
 
 /// A ilha só aceita foco quando o usuário clica para digitar.
@@ -260,8 +367,12 @@ fn panel(open: bool) {
 /// A ilha não pega foco, então não há "perdeu o foco": observa o botão do mouse fora dela.
 fn watch_outside_clicks(window: WebviewWindow) {
     let mut was_down = false;
+    let mut before = None;
     loop {
         std::thread::sleep(Duration::from_millis(30));
+        // Onde a janela estava na leitura anterior: um ajuste pode movê-la antes de o clique ser lido.
+        let rect = window.outer_position().ok().zip(window.outer_size().ok());
+        let previous = std::mem::replace(&mut before, rect);
         // O bit baixo pega cliques que começam e terminam entre duas leituras.
         let [left, right] = [VK_LBUTTON, VK_RBUTTON].map(|k| unsafe { GetAsyncKeyState(k as i32) });
         let down = left < 0 || right < 0;
@@ -270,8 +381,10 @@ fn watch_outside_clicks(window: WebviewWindow) {
         if !pressed || !PANEL_OPEN.load(Ordering::Relaxed) {
             continue;
         }
-        let (Ok(c), Ok(p), Ok(s)) = (window.cursor_position(), window.outer_position(), window.outer_size()) else { continue };
-        let inside = c.x >= p.x as f64 && c.y >= p.y as f64 && c.x < p.x as f64 + s.width as f64 && c.y < p.y as f64 + s.height as f64;
+        let Ok(c) = window.cursor_position() else { continue };
+        let inside = [previous, rect].into_iter().flatten().any(|(p, s)| {
+            c.x >= p.x as f64 && c.y >= p.y as f64 && c.x < p.x as f64 + s.width as f64 && c.y < p.y as f64 + s.height as f64
+        });
         if !inside {
             let _ = window.emit("fora", ());
         }
@@ -279,12 +392,13 @@ fn watch_outside_clicks(window: WebviewWindow) {
 }
 
 #[tauri::command]
-fn sound(item: State<'_, CheckMenuItem<tauri::Wry>>) {
+fn sound(app: AppHandle, item: State<'_, CheckMenuItem<tauri::Wry>>) -> Config {
     let on = toggle_sound();
     let _ = item.set_checked(on);
     if on {
         play("terminou");
     }
+    config(app)
 }
 
 fn main() {
@@ -292,7 +406,8 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| open_panel(app)))
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(Shared::default())
-        .invoke_handler(tauri::generate_handler![list, decide, answer, release, dismiss, fit, typing, sound, panel])
+        .manage(Mutex::new(load_position()))
+        .invoke_handler(tauri::generate_handler![list, decide, answer, release, dismiss, fit, typing, sound, panel, drag, config, set_position, set_autostart])
         .setup(|app| {
             let secret = dock_lib::ensure_secret()?;
             let pipe = dock_lib::pipe_name();
@@ -306,6 +421,7 @@ fn main() {
             let sound_item = sound.clone();
             let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
             app.manage(sound.clone());
+            app.manage(AutoItem(auto.clone()));
             let open = MenuItem::with_id(app, "open", "Abrir o painel", true, None::<&str>)?;
             let item = auto.clone();
             TrayIconBuilder::new()

@@ -3,7 +3,7 @@ import { aoClicarFora, chamar } from './ponte'
 import { anotar, areaDe, entrar, lerStack, lerStash, lerWallet, sair, supabase } from './prumo'
 import { PALPITES } from './stash/entender.js'
 
-export const SISTEMAS = { claude: 'Claude', stash: 'Stash', wallet: 'Wallet', stack: 'stack_' }
+export const SISTEMAS = { claude: 'Claude', stash: 'Stash', wallet: 'Wallet', stack: 'stack_', ajustes: 'Ajustes' }
 export type Aba = keyof typeof SISTEMAS
 
 // No navegador, ?exemplo mostra o painel com dados inventados, sem login.
@@ -145,6 +145,43 @@ function Stack() {
   )
 }
 
+const POSICOES = { cima: 'Em cima', baixo: 'Embaixo', esquerda: 'Esquerda', direita: 'Direita', movel: 'Móvel' }
+type Config = { modo: keyof typeof POSICOES; travado: boolean; som: boolean; windows: boolean }
+
+function Ajustes() {
+  const [c, setC] = useState<Config>({ modo: 'cima', travado: false, som: true, windows: false })
+  const pedir = (comando: string, args?: Record<string, unknown>) => void chamar(comando, args).then((novo) => novo && setC(novo as Config))
+  useEffect(() => pedir('config'), [])
+
+  return (
+    <div className="ajustes">
+      <p id="onde">Onde o Dock fica</p>
+      <div className="areas" role="group" aria-labelledby="onde">
+        {(Object.keys(POSICOES) as Config['modo'][]).map((m) => (
+          <button key={m} className="chip" aria-pressed={c.modo === m} onClick={() => pedir('set_position', { mode: m, locked: c.travado })}>{POSICOES[m]}</button>
+        ))}
+      </div>
+      {c.modo === 'movel' && (
+        <>
+          <label>
+            <input type="checkbox" checked={c.travado} onChange={(e) => pedir('set_position', { mode: c.modo, locked: e.target.checked })} />
+            Travar onde está
+          </label>
+          <p className="dica">{c.travado ? 'Destrave para arrastar.' : 'Feche o painel e arraste a pílula. Ela anda em linha reta.'}</p>
+        </>
+      )}
+      <label>
+        <input type="checkbox" checked={c.som} onChange={() => pedir('sound')} />
+        Som nos avisos
+      </label>
+      <label>
+        <input type="checkbox" checked={c.windows} onChange={(e) => pedir('set_autostart', { on: e.target.checked })} />
+        Abrir com o Windows
+      </label>
+    </div>
+  )
+}
+
 function Entrar() {
   const [erro, setErro] = useState('')
   const [indo, setIndo] = useState(false)
@@ -190,10 +227,9 @@ export default function Painel({ aba, setAba, fechar, claude }: { aba: Aba; setA
         <button className="fim" aria-label="Fechar" onClick={fechar}>✕</button>
       </nav>
       <div className="corpo">
-        {aba === 'claude' ? claude : !logado ? <Entrar /> : aba === 'stash' ? <Stash /> : aba === 'wallet' ? <Wallet /> : <Stack />}
+        {aba === 'claude' ? claude : aba === 'ajustes' ? <Ajustes /> : !logado ? <Entrar /> : aba === 'stash' ? <Stash /> : aba === 'wallet' ? <Wallet /> : <Stack />}
       </div>
       <footer>
-        <button className="link" onClick={() => chamar('sound')}>Ligar/desligar som</button>
         <span>Um produto Prumo</span>
         {logado && !EXEMPLO ? <button className="link" onClick={() => sair()}>Sair da conta</button> : <span />}
       </footer>

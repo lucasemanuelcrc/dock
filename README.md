@@ -11,6 +11,7 @@ Clique na pílula (ou abra o programa de novo) para ver o painel. Um clique fora
 - **Stash:** o que vence hoje e uma caixa para anotar uma frase.
 - **Wallet:** cobranças dos próximos 5 dias.
 - **stack_:** próximo passo e onde você parou.
+- **Ajustes:** posição (em cima, embaixo, esquerda, direita ou móvel, com trava), som e abrir com o Windows.
 
 Stash, Wallet e stack_ usam a mesma conta dos três. Para isso, crie um .env.local com VITE_SUPABASE_URL e
 VITE_SUPABASE_KEY (a chave pública do projeto).

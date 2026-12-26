@@ -20,6 +20,18 @@ export default function Ilha() {
     abertoEm.current = ultimo.current
     setAba(a)
   }
+  // Na posição móvel a pílula é arrastada; só abre se não saiu do lugar.
+  const arrasto = useRef<Promise<unknown>>(undefined)
+  const arrastavel = (abre: () => void) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button === 0) arrasto.current = chamar('drag')
+    },
+    onClick: async () => {
+      const moveu = await arrasto.current
+      arrasto.current = undefined
+      if (!moveu) abre()
+    },
+  })
   const lembrete = useLembrete()
   const [recente, setRecente] = useState<number>()
   const caixa = useRef<HTMLDivElement>(null)
@@ -74,7 +86,7 @@ export default function Ilha() {
     conteudo = <Painel key="painel" aba={aba} setAba={setAba} fechar={() => setAba(undefined)} claude={historico} />
   } else if (novo) {
     conteudo = (
-      <button className={trecho(novo) ? 'ilha pilula com-trecho' : 'ilha pilula'} key={novo.id} onClick={() => abrir('claude')}>
+      <button className={trecho(novo) ? 'ilha pilula com-trecho' : 'ilha pilula'} key={novo.id} {...arrastavel(() => abrir('claude'))}>
         <i className={sinal(novo)} />
         <b>{novo.project}</b>
         <span>{resumo[novo.kind]}{novo.title && ` · “${novo.title}”`}</span>
@@ -83,7 +95,7 @@ export default function Ilha() {
     )
   } else if (lembrete) {
     conteudo = (
-      <button className="ilha pilula" key="lembrete" data-sistema={lembrete.aba} onClick={() => abrir(lembrete.aba)}>
+      <button className="ilha pilula" key="lembrete" data-sistema={lembrete.aba} {...arrastavel(() => abrir(lembrete.aba))}>
         <i className="ponto" />
         <b>{SISTEMAS[lembrete.aba]}</b>
         <span>{lembrete.texto}</span>
@@ -91,7 +103,7 @@ export default function Ilha() {
     )
   } else {
     conteudo = (
-      <button className="ilha pilula parada" key="parada" aria-label={`Abrir o Dock, ${cartoes.length} avisos`} onClick={() => abrir(cartoes.length ? 'claude' : 'stash')}>
+      <button className="ilha pilula parada" key="parada" aria-label={`Abrir o Dock, ${cartoes.length} avisos`} {...arrastavel(() => abrir(cartoes.length ? 'claude' : 'stash'))}>
         <i className={cartoes.some((c) => c.kind !== 'terminou') ? 'traco pede' : cartoes.length ? 'traco ok' : 'traco'} />
       </button>
     )

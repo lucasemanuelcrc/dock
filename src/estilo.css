@@ -34,6 +34,11 @@ button:disabled { opacity:.4; cursor:default }
 button.fim { border:1px solid var(--linha); border-radius:99px; padding:2px 10px }
 h2, legend { font-size:17px; font-weight:400; margin:12px 0 4px }
 .rolagem { max-height:420px; overflow-y:auto }
+.ajustes { display:grid; gap:10px }
+.ajustes p { margin:0 }
+.ajustes label { display:flex; align-items:center; gap:10px; cursor:pointer }
+.ajustes .dica { color:var(--apagado); font-size:13px }
+.ajustes .chip[aria-pressed="true"] { background:var(--cor); color:var(--ilha) }
 .op { display:flex; width:100%; gap:12px; align-items:baseline; padding:10px 14px; border:1px solid var(--linha); border-radius:16px; margin-top:8px }
 .op b { font-weight:600; min-width:96px }
 .op span { color:var(--apagado); font-size:13px }
@@ -49,7 +54,7 @@ pre { font:13px/1.6 'JetBrains Mono', monospace; background:#ffffff0a; border-ra
 .prazo { position:absolute; left:0; bottom:0; height:2px; width:100%; background:var(--pede); opacity:.6; transform-origin:left; animation:prazo 30s linear forwards }
 @keyframes prazo { to { transform:scaleX(0) } }
 
-[data-sistema='claude'] { --sis:#f4f6f8 }
+[data-sistema='claude'], [data-sistema='ajustes'] { --sis:#f4f6f8 }
 [data-sistema='stash'] { --sis:#c9d4ff }
 [data-sistema='wallet'] { --sis:#ffcb47 }
 [data-sistema='stack'] { --sis:#ff8a1f }
@@ -62,7 +67,7 @@ pre { font:13px/1.6 'JetBrains Mono', monospace; background:#ffffff0a; border-ra
 .link { font-size:inherit; color:inherit; text-decoration:underline; text-underline-offset:2px }
 .vazio { color:var(--apagado); font-size:13px; padding:14px 0 }
 .anotar { display:flex; gap:8px }
-input:not(.op) { width:100%; padding:9px 14px; border:1px solid var(--linha); border-radius:99px; font-size:14px; user-select:text }
+input:not(.op):not([type='checkbox']) { width:100%; padding:9px 14px; border:1px solid var(--linha); border-radius:99px; font-size:14px; user-select:text }
 .entrar { display:flex; flex-direction:column; gap:8px; font-size:13px }
 .areas { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:10px; font-size:12px; color:var(--apagado) }
 .chip { padding:3px 12px; border-radius:99px; border:1px solid var(--linha); color:var(--texto) }
