@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Dock: identidades</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600&family=Space+Grotesk:wght@400;700&family=Outfit:wght@300;400;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing:border-box; margin:0 }
+  body { width:1400px; padding:32px; background:#1b1f22; color:#eef2f1; display:grid; grid-template-columns:repeat(3,1fr); gap:20px; font-size:14px }
+  section { background:linear-gradient(165deg,#2b3338,#1f2427); border-radius:22px; padding:24px 20px; display:flex; flex-direction:column; align-items:center; gap:18px }
+  .marca { align-self:flex-start; display:flex; align-items:center; gap:12px; font-size:32px; font-weight:600; letter-spacing:-.04em }
+  .sub { align-self:flex-start; color:#aab5b2; font-size:13px; min-height:40px }
+  .ilha { background:#0a0c0d; border:1px solid #ffffff1a; box-shadow:0 12px 30px #0008 }
+  .pilula { display:flex; align-items:center; gap:10px; padding:9px 18px; border-radius:99px; white-space:nowrap }
+  .pilula span, .cinza { color:#8b9693 }
+  .card { width:100%; padding:18px; border-radius:26px; position:relative; overflow:hidden }
+  .topo { display:flex; gap:9px; align-items:center; font-size:12px }
+  .topo span:last-child { margin-left:auto }
+  h2 { font-size:16px; font-weight:400; margin:12px 0 8px }
+  pre { font:12px/1.6 'JetBrains Mono',monospace; background:#ffffff0a; border-radius:12px; padding:10px 12px }
+  .botoes { display:flex; justify-content:flex-end; gap:8px; margin-top:14px }
+  .botoes i { font-style:normal; padding:7px 18px; border-radius:99px; border:1px solid #ffffff1f }
+  .botoes i.forte { background:var(--c); border-color:var(--c); color:#07100d; font-weight:600 }
+  .ponto { width:9px; height:9px; border-radius:50%; background:var(--c); box-shadow:0 0 10px var(--c) }
+
+  .a { --c:#7cf0c2; font-family:Sora }
+  /* gota líquida que respira */
+  .a .m { width:30px; height:20px; background:var(--c); border-radius:60% 40% 55% 45% / 60% 55% 45% 40% }
+  .a .ponto { width:13px; height:10px; border-radius:60% 40% 55% 45% }
+
+  .b { --c:#d2f75a; font-family:'Space Grotesk' }
+  /* atracadouro: um encaixe com a peça dentro */
+  .b .m { width:30px; height:22px; border:4px solid #eef2f1; border-top:0; border-radius:0 0 9px 9px; position:relative }
+  .b .m::after { content:''; position:absolute; left:5px; right:5px; top:0; height:8px; background:var(--c); border-radius:3px }
+  .b .ilha { border-radius:0 0 18px 18px; border-top:3px solid var(--c) }
+  .b .botoes i { border-radius:9px }
+  .b .ponto { border-radius:2px; width:12px; height:8px }
+
+  .c { --c:#f4f6f8; font-family:Outfit }
+  /* monocromático: cor só para dizer o estado */
+  .c .m { width:34px; height:14px; border-radius:9px; background:linear-gradient(90deg,#f4f6f8 60%,#6d767c) }
+  .c .ok { --c:#63e6a4 } .c .pede { --c:#ffb454 }
+  .c .card { border-color:#ffb45466 }
+</style>
+<body>
+  <section class="a">
+    <div class="marca"><b class="m"></b>dock</div>
+    <p class="sub">A · Gota: menta, formas orgânicas, a marca se mexe como líquido</p>
+    <div class="ilha pilula"><b class="m" style="transform:scale(.6)"></b></div>
+    <div class="ilha pilula"><b class="ponto"></b><b>loja-exemplo</b><span>terminou</span></div>
+    <div class="ilha card">
+      <div class="topo"><b class="ponto"></b><b>loja-exemplo</b><span class="cinza">PowerShell</span></div>
+      <h2>Quer rodar este comando</h2><pre>npm install --save-dev vitest</pre>
+      <div class="botoes"><i>Negar</i><i class="forte">Permitir</i></div>
+    </div>
+  </section>
+  <section class="b">
+    <div class="marca"><b class="m"></b>dock</div>
+    <p class="sub">B · Atracadouro: lima, a ilha nasce encaixada na borda de cima</p>
+    <div class="ilha pilula"><b class="m" style="transform:scale(.6)"></b></div>
+    <div class="ilha pilula"><b class="ponto"></b><b>loja-exemplo</b><span>terminou</span></div>
+    <div class="ilha card">
+      <div class="topo"><b class="ponto"></b><b>loja-exemplo</b><span class="cinza">PowerShell</span></div>
+      <h2>Quer rodar este comando</h2><pre>npm install --save-dev vitest</pre>
+      <div class="botoes"><i>Negar</i><i class="forte">Permitir</i></div>
+    </div>
+  </section>
+  <section class="c">
+    <div class="marca"><b class="m"></b>dock</div>
+    <p class="sub">C · Sinal: branco no preto; verde é terminou, âmbar é “preciso de você”</p>
+    <div class="ilha pilula"><b class="m" style="transform:scale(.6)"></b></div>
+    <div class="ilha pilula ok"><b class="ponto"></b><b>loja-exemplo</b><span>terminou</span></div>
+    <div class="ilha card pede">
+      <div class="topo"><b class="ponto"></b><b>loja-exemplo</b><span class="cinza">PowerShell</span></div>
+      <h2>Quer rodar este comando</h2><pre>npm install --save-dev vitest</pre>
+      <div class="botoes"><i>Negar</i><i class="forte" style="--c:#f4f6f8">Permitir</i></div>
+    </div>
+  </section>
+</body>
+</html>

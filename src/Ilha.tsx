@@ -1,0 +1,180 @@
+import { useEffect, useRef, useState } from 'react'
+import { chamar, ouvir, type Cartao, type Pergunta } from './ponte'
+
+const resumo = { pergunta: 'fez uma pergunta', permissao: 'pede permissão', terminou: 'terminou', esperando: 'espera você no Claude' }
+const pede = (c: Cartao) => c.kind === 'pergunta' || c.kind === 'permissao'
+const sinal = (c: Cartao) => (c.kind === 'terminou' ? 'sinal ok' : 'sinal')
+
+export default function Ilha() {
+  const [cartoes, setCartoes] = useState<Cartao[]>([])
+  const [escolhido, setEscolhido] = useState<number>()
+  const [lista, setLista] = useState(false)
+  const [recente, setRecente] = useState<number>()
+  const caixa = useRef<HTMLDivElement>(null)
+  const maior = useRef(0)
+
+  useEffect(() => ouvir(setCartoes), [])
+
+  // Aviso novo aparece por alguns segundos e depois recolhe.
+  const aviso = [...cartoes].reverse().find((c) => !pede(c))
+  useEffect(() => {
+    if (!aviso || aviso.id <= maior.current) return
+    maior.current = aviso.id
+    setRecente(aviso.id)
+    const t = setTimeout(() => setRecente(undefined), 8000)
+    return () => clearTimeout(t)
+  }, [aviso?.id])
+
+  useEffect(() => {
+    if (!cartoes.length) setLista(false)
+  }, [cartoes.length])
+
+  useEffect(() => {
+    const el = caixa.current!
+    const medir = () => chamar('fit', { width: el.offsetWidth, height: el.offsetHeight })
+    const o = new ResizeObserver(medir)
+    o.observe(el)
+    return () => o.disconnect()
+  }, [])
+
+  const pedidos = cartoes.filter(pede)
+  const atual = pedidos.find((c) => c.id === escolhido) ?? pedidos[0]
+  const novo = cartoes.find((c) => c.id === recente)
+
+  let conteudo
+  if (lista && cartoes.length) {
+    conteudo = (
+      <div className="ilha aberta" key="lista">
+        <button className="de" onClick={() => setLista(false)}>
+          <b>{cartoes.length === 1 ? '1 aviso' : `${cartoes.length} avisos`}</b>
+          <span className="fim">fechar</span>
+        </button>
+        {cartoes.map((c) => (
+          <button className="linha" key={c.id} onClick={() => (pede(c) ? (setEscolhido(c.id), setLista(false)) : chamar('dismiss', { id: c.id }))}>
+            <i className={sinal(c)} />
+            <b>{c.project}</b>
+            <span>{resumo[c.kind]}{c.title && ` · ${c.title}`}</span>
+            <em>{pede(c) ? 'ver' : 'dispensar'}</em>
+          </button>
+        ))}
+        <p className="prumo">Um produto Prumo</p>
+      </div>
+    )
+  } else if (atual) {
+    conteudo = <Pedido key={atual.id} c={atual} outros={cartoes.length - 1} verLista={() => setLista(true)} />
+  } else if (novo) {
+    conteudo = (
+      <button className="ilha pilula" key={novo.id} onClick={() => setLista(true)}>
+        <i className={sinal(novo)} />
+        <b>{novo.project}</b>
+        <span>{resumo[novo.kind]}{novo.title && ` · “${novo.title}”`}</span>
+      </button>
+    )
+  } else {
+    conteudo = (
+      <button className="ilha pilula parada" key="parada" aria-label={`Dock, ${cartoes.length} avisos`} onClick={() => setLista(cartoes.length > 0)}>
+        <i className={cartoes.some((c) => c.kind !== 'terminou') ? 'traco pede' : cartoes.length ? 'traco ok' : 'traco'} />
+      </button>
+    )
+  }
+
+  return <div className="caixa" ref={caixa}>{conteudo}</div>
+}
+
+function Pedido({ c, outros, verLista }: { c: Cartao; outros: number; verLista: () => void }) {
+  // Os botões só valem após um instante, para não pegar um clique que já vinha a caminho.
+  const [armado, setArmado] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setArmado(true), 600)
+    return () => clearTimeout(t)
+  }, [])
+
+  return (
+    <div className="ilha aberta pede" role="dialog" aria-label={`${c.project} ${resumo[c.kind]}`}>
+      <div className="de">
+        <i className="sinal" />
+        <b>{c.project}</b>
+        <span>{c.title && `“${c.title}”`}</span>
+        {outros > 0 ? <button className="fim" onClick={verLista}>+{outros}</button> : <span className="fim">{c.tool === 'AskUserQuestion' ? 'pergunta' : c.tool}</span>}
+      </div>
+      {c.kind === 'pergunta' ? <Perguntas c={c} armado={armado} /> : <Permissao c={c} armado={armado} />}
+      <i className="prazo" />
+    </div>
+  )
+}
+
+function Permissao({ c, armado }: { c: Cartao; armado: boolean }) {
+  const e = c.input ?? {}
+  return (
+    <>
+      <h2>{e.command ? 'Quer rodar este comando' : `Quer usar ${c.tool}`}</h2>
+      {/* Tudo o que será executado aparece; o que não couber rola. */}
+      <pre tabIndex={0}>{e.command ?? JSON.stringify(e, null, 2)}</pre>
+      <p className="pasta">em {c.cwd}</p>
+      <div className="botoes">
+        <button className="btn solto" onClick={() => chamar('release', { id: c.id })}>Responder no app</button>
+        <button className="btn" disabled={!armado} onClick={() => chamar('decide', { id: c.id, allow: false })}>Negar</button>
+        <button className="btn forte" disabled={!armado} onClick={() => chamar('decide', { id: c.id, allow: true })}>Permitir</button>
+      </div>
+    </>
+  )
+}
+
+function Perguntas({ c, armado }: { c: Cartao; armado: boolean }) {
+  const perguntas: Pergunta[] = c.input?.questions ?? []
+  const [marcadas, setMarcadas] = useState<Record<number, string[]>>({})
+  const [outro, setOutro] = useState<Record<number, string | undefined>>({})
+
+  const resposta = (i: number) => [...(marcadas[i] ?? []), outro[i]?.trim()].filter(Boolean).join(', ')
+  const completo = perguntas.every((_, i) => resposta(i))
+
+  function marcar(i: number, rotulo: string, multi?: boolean) {
+    const atual = marcadas[i] ?? []
+    setMarcadas({ ...marcadas, [i]: !multi ? [rotulo] : atual.includes(rotulo) ? atual.filter((r) => r !== rotulo) : [...atual, rotulo] })
+    if (!multi) setOutro({ ...outro, [i]: undefined })
+  }
+
+  function abrirOutro(i: number, multi?: boolean) {
+    chamar('typing', { on: true })
+    setOutro({ ...outro, [i]: outro[i] ?? '' })
+    if (!multi) setMarcadas({ ...marcadas, [i]: [] })
+  }
+
+  useEffect(() => () => void chamar('typing', { on: false }), [])
+
+  return (
+    <>
+      <div className="rolagem">
+        {perguntas.map((p, i) => (
+          <fieldset key={i}>
+            <legend>{p.question}</legend>
+            {p.options.map((o) => (
+              <button key={o.label} className="op" aria-pressed={(marcadas[i] ?? []).includes(o.label)} onClick={() => marcar(i, o.label, p.multiSelect)}>
+                <b>{o.label}</b>
+                <span>{o.description}</span>
+              </button>
+            ))}
+            {outro[i] === undefined ? (
+              <button className="op" onClick={() => abrirOutro(i, p.multiSelect)}>
+                <b>Outro…</b>
+                <span>Escrever a resposta</span>
+              </button>
+            ) : (
+              <input className="op" autoFocus aria-label={`Outra resposta: ${p.question}`} value={outro[i]} onChange={(ev) => setOutro({ ...outro, [i]: ev.target.value })} />
+            )}
+          </fieldset>
+        ))}
+      </div>
+      <div className="botoes">
+        <button className="btn solto" onClick={() => chamar('release', { id: c.id })}>Responder no app</button>
+        <button
+          className="btn forte"
+          disabled={!armado || !completo}
+          onClick={() => chamar('answer', { id: c.id, answers: Object.fromEntries(perguntas.map((p, i) => [p.question, resposta(i)])) })}
+        >
+          Responder
+        </button>
+      </div>
+    </>
+  )
+}

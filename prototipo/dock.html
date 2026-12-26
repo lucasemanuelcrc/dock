@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Dock: protótipo</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+  :root { --ilha:#0a0c0d; --linha:#ffffff1a; --texto:#eef2f1; --apagado:#8b9693; --cor:#7cf0c2 }
+  * { box-sizing:border-box; margin:0 }
+  body { width:1400px; padding:48px 56px; background:#1b1f22; color:var(--texto); font:15px/1.45 Sora, system-ui, sans-serif }
+  h1 { font-size:34px; font-weight:600; letter-spacing:-.04em }
+  h1 i, .ponto { display:inline-block; width:.42em; height:.2em; border-radius:1em; background:var(--cor); margin-left:.1em }
+  .sub { color:var(--apagado); margin:4px 0 32px }
+  .grade { display:grid; grid-template-columns:1fr 1fr; gap:24px }
+  figure { border-radius:20px; background:linear-gradient(160deg,#2b3338,#20262a); padding:0 24px 20px; display:flex; flex-direction:column; align-items:center; min-height:200px }
+  figcaption { margin-top:auto; padding-top:18px; align-self:flex-start; font-size:13px; color:#b4bfbc }
+  .ilha { margin-top:14px; background:var(--ilha); border:1px solid var(--linha); box-shadow:0 14px 40px #0008; border-radius:28px }
+  .pilula { display:flex; align-items:center; gap:10px; padding:9px 18px; border-radius:99px; font-size:13px }
+  .parada { width:132px; height:30px; justify-content:center; gap:0 }
+  .parada .ponto { width:22px; height:5px; opacity:.55; margin:0 }
+  .sinal { width:9px; height:9px; border-radius:50%; background:var(--cor); box-shadow:0 0 10px var(--cor) }
+  .fraco { color:var(--apagado) }
+  .aberta { width:560px; padding:18px 20px 16px }
+  .de { display:flex; align-items:center; gap:10px; font-size:12px; color:var(--apagado) }
+  .de b { color:var(--texto); font-weight:600 }
+  .de .fim { margin-left:auto }
+  h2 { font-size:17px; font-weight:400; margin:12px 0 }
+  .op { display:flex; gap:12px; align-items:baseline; padding:10px 14px; border:1px solid var(--linha); border-radius:16px; margin-top:8px }
+  .op.sel { border-color:var(--cor); background:#7cf0c214 }
+  .op b { font-weight:600; min-width:96px }
+  .op span { color:var(--apagado); font-size:13px }
+  pre { font:13px/1.6 'JetBrains Mono', monospace; background:#ffffff0a; border-radius:14px; padding:12px 14px; white-space:pre-wrap; overflow-wrap:anywhere }
+  .botoes { display:flex; gap:10px; margin-top:14px; align-items:center }
+  .botoes small { margin-right:auto; color:var(--apagado); font-size:12px }
+  .btn { padding:9px 22px; border-radius:99px; border:1px solid var(--linha); font-size:14px }
+  .btn.forte { background:var(--cor); border-color:var(--cor); color:#04130d; font-weight:600 }
+  .linha { display:flex; align-items:center; gap:12px; padding:11px 0; border-top:1px solid var(--linha); font-size:14px }
+  .linha em { margin-left:auto; font-style:normal; font-size:12px; color:var(--apagado) }
+  .prumo { font-size:11px; color:var(--apagado); text-align:center; margin-top:12px; opacity:.7 }
+  .cores { display:flex; flex-direction:column; gap:10px }
+</style>
+<body>
+  <h1>dock<i></i></h1>
+  <p class="sub">Protótipo com dados de exemplo</p>
+  <div class="grade">
+    <figure>
+      <div class="ilha pilula parada"><i class="ponto"></i></div>
+      <figcaption>1. Parada: só um traço, no topo da tela</figcaption>
+    </figure>
+    <figure>
+      <div class="ilha pilula"><i class="sinal"></i><b>loja-exemplo</b><span class="fraco">terminou · “Ajustar o carrinho”</span></div>
+      <figcaption>2. Aviso de término: aparece e recolhe sozinho</figcaption>
+    </figure>
+
+    <figure>
+      <div class="ilha aberta">
+        <div class="de"><i class="sinal"></i><b>loja-exemplo</b> “Ajustar o carrinho” <span class="fim">pergunta</span></div>
+        <h2>Onde guardar o carrinho?</h2>
+        <div class="op sel"><b>No navegador</b><span>Simples, fica só neste aparelho</span></div>
+        <div class="op"><b>No banco</b><span>Acompanha a conta em qualquer lugar</span></div>
+        <div class="op"><b>Outro…</b><span>Escrever a resposta</span></div>
+        <div class="botoes"><small>ou responda no Claude</small><span class="btn">Depois</span><span class="btn forte">Responder</span></div>
+      </div>
+      <figcaption>3. Pergunta de múltipla escolha: escolher e confirmar</figcaption>
+    </figure>
+    <figure>
+      <div class="ilha aberta">
+        <div class="de"><i class="sinal"></i><b>blog-exemplo</b> “Atualizar dependências” <span class="fim">permissão · PowerShell</span></div>
+        <h2>Quer rodar este comando</h2>
+        <pre>npm install --save-dev vitest</pre>
+        <div class="de" style="margin-top:10px">em C:\exemplos\blog-exemplo</div>
+        <div class="botoes"><small>Só vale para esta vez</small><span class="btn">Negar</span><span class="btn forte">Permitir</span></div>
+      </div>
+      <figcaption>4. Permissão: o comando inteiro à vista; sem “permitir sempre”</figcaption>
+    </figure>
+
+    <figure>
+      <div class="ilha aberta">
+        <div class="de" style="margin-bottom:8px"><b>3 sessões</b><span class="fim">a mais antiga primeiro</span></div>
+        <div class="linha"><i class="sinal"></i><b>loja-exemplo</b><span class="fraco">fez uma pergunta</span><em>responder</em></div>
+        <div class="linha"><i class="sinal"></i><b>blog-exemplo</b><span class="fraco">pede permissão</span><em>ver</em></div>
+        <div class="linha"><i class="sinal" style="opacity:.35;box-shadow:none"></i><b>app-exemplo</b><span class="fraco">terminou</span><em>dispensar</em></div>
+        <p class="prumo">Um produto Prumo</p>
+      </div>
+      <figcaption>5. Várias sessões: fila, cada uma com seu projeto</figcaption>
+    </figure>
+    <figure>
+      <div class="cores">
+        <div class="ilha pilula" style="--cor:#c9d4ff"><i class="sinal"></i><b>Stash</b><span class="fraco">vence hoje: item de exemplo</span></div>
+        <div class="ilha pilula" style="--cor:#ffcb47"><i class="sinal"></i><b>Wallet</b><span class="fraco">cobrança próxima: exemplo</span></div>
+        <div class="ilha pilula" style="--cor:#ff8a1f"><i class="sinal"></i><b>stack_</b><span class="fraco">próximo passo: exemplo</span></div>
+      </div>
+      <figcaption>6. Depois: a ilha pega a cor de quem chamou (fora da primeira versão)</figcaption>
+    </figure>
+  </div>
+</body>
+</html>

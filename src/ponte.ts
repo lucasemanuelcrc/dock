@@ -1,0 +1,37 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+
+export type Pergunta = { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] }
+
+export type Cartao = {
+  id: number
+  kind: 'pergunta' | 'permissao' | 'terminou' | 'esperando'
+  session: string
+  project: string
+  title: string
+  tool: string
+  cwd: string
+  input: any
+}
+
+const base = { session: 's', cwd: 'C:\\exemplos\\loja-exemplo', project: 'loja-exemplo', title: 'Ajustar o carrinho' }
+const exemplos: Record<string, Cartao[]> = {
+  pergunta: [{ ...base, id: 1, kind: 'pergunta', tool: 'AskUserQuestion', input: { questions: [{ question: 'Onde guardar o carrinho?', options: [{ label: 'No navegador', description: 'Fica só neste aparelho' }, { label: 'No banco', description: 'Acompanha a conta' }] }] } }],
+  permissao: [{ ...base, id: 2, kind: 'permissao', tool: 'PowerShell', input: { command: 'npm install --save-dev vitest' } }],
+  terminou: [{ ...base, id: 3, kind: 'terminou', tool: '', input: null }],
+}
+// No navegador comum (sem Tauri) mostra dados de exemplo: ?ver=pergunta | permissao | terminou
+const exemplo = exemplos[new URLSearchParams(location.search).get('ver') ?? ''] ?? []
+
+export function ouvir(aoMudar: (c: Cartao[]) => void) {
+  if (!isTauri()) {
+    aoMudar(exemplo)
+    return () => {}
+  }
+  const parar = listen<Cartao[]>('cards', (e) => aoMudar(e.payload))
+  parar.then(() => invoke<Cartao[]>('list')).then(aoMudar)
+  return () => void parar.then((f) => f())
+}
+
+export const chamar = (comando: string, args?: Record<string, unknown>) =>
+  isTauri() ? invoke(comando, args).catch((e) => console.warn(comando, e)) : Promise.resolve()
